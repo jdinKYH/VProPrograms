@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VProSTD_MultiCAM 사용자 매뉴얼</title>
+<style>
+:root {
+  --bg: #ffffff; --panel: #f5f7fa; --text: #1f2328; --sub: #59636e; --line: #d8dee4;
+  --accent: #1f4e79; --accent-soft: #e3ecf6; --code: #2e5c8a; --code-bg: #eef2f6;
+  --note: #fff4e5; --note-line: #f0a030; --mark: #ffe58a; --mark-cur: #ffb84d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16181c; --panel: #1e2126; --text: #e6e8eb; --sub: #9aa3ad; --line: #343a42;
+    --accent: #7fb2e5; --accent-soft: #23303d; --code: #9cc4ec; --code-bg: #262b32;
+    --note: #2e2618; --note-line: #c98a2a; --mark: #6b5a12; --mark-cur: #9a6a10;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 16px; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", sans-serif; font-size: 15px; line-height: 1.7; }
+code, pre { font-family: Consolas, "Malgun Gothic", monospace; }
+
+.layout { display: flex; min-height: 100vh; }
+nav { width: 290px; flex: none; background: var(--panel); border-right: 1px solid var(--line);
+  position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 20px 16px; }
+nav .brand { font-weight: 700; font-size: 17px; color: var(--accent); margin-bottom: 2px; }
+nav .meta { font-size: 12px; color: var(--sub); margin-bottom: 14px; }
+.search { position: relative; margin-bottom: 14px; }
+.search input { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg); color: var(--text); font: inherit; font-size: 14px; }
+.search .count { font-size: 12px; color: var(--sub); margin-top: 4px; min-height: 18px; }
+.search .count button { font: inherit; font-size: 12px; margin-left: 4px; padding: 0 6px; border: 1px solid var(--line);
+  border-radius: 4px; background: var(--bg); color: var(--text); cursor: pointer; }
+nav a { color: var(--text); text-decoration: none; display: block; border-radius: 4px; }
+nav a:hover { background: var(--accent-soft); }
+nav .toc-part { font-weight: 700; color: var(--accent); margin-top: 10px; padding: 4px 6px; }
+nav ul { list-style: none; margin: 0; padding: 0 0 0 8px; }
+nav li a { font-size: 13.5px; padding: 3px 6px; }
+nav a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+main { flex: 1; min-width: 0; padding: 32px 48px 80px; max-width: 1000px; }
+.cover h1.title { font-size: 32px; color: var(--accent); margin: 8px 0 4px; border: 0; }
+.cover .subtitle { color: var(--sub); margin-bottom: 20px; }
+section.part { margin-top: 56px; }
+h1 { font-size: 26px; color: var(--accent); border-bottom: 2px solid var(--accent); padding-bottom: 6px; margin: 0 0 20px; }
+h2 { font-size: 20px; color: var(--accent); margin: 36px 0 12px; }
+h3 { font-size: 16.5px; margin: 26px 0 8px; }
+p { margin: 0 0 10px; }
+ul, ol { margin: 0 0 12px; padding-left: 26px; }
+li { margin-bottom: 4px; }
+li > ul { margin: 4px 0 4px; }
+ol > li::marker { color: var(--accent); font-weight: 700; }
+code { color: var(--code); background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 0.92em; word-break: break-all; }
+pre { background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; font-size: 13px; line-height: 1.55; }
+.note { background: var(--note); border-left: 4px solid var(--note-line); padding: 8px 12px; border-radius: 4px; }
+.table-wrap { overflow-x: auto; margin: 6px 0 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); white-space: nowrap; }
+tbody tr:hover { background: var(--panel); }
+.figure { border: 2px dashed var(--line); border-radius: 8px; padding: 28px 12px; margin: 12px 0 18px;
+  text-align: center; color: var(--sub); font-style: italic; }
+.figure span { display: block; font-size: 12px; font-style: normal; margin-top: 4px; }
+mark { background: var(--mark); color: inherit; border-radius: 2px; }
+mark.current { background: var(--mark-cur); }
+.top { position: fixed; right: 20px; bottom: 20px; width: 40px; height: 40px; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--panel); color: var(--accent); font-size: 18px; cursor: pointer; }
+.menu-btn { display: none; }
+
+@media (max-width: 900px) {
+  .layout { display: block; }
+  nav { position: fixed; z-index: 10; left: 0; top: 0; width: 82vw; max-width: 320px; transform: translateX(-100%);
+    transition: transform .2s; box-shadow: 2px 0 12px rgba(0,0,0,.2); }
+  nav.open { transform: none; }
+  main { padding: 64px 16px 80px; }
+  .menu-btn { display: block; position: fixed; z-index: 11; left: 12px; top: 12px; padding: 6px 12px;
+    border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
+}
+@media print {
+  nav, .top, .menu-btn { display: none !important; }
+  main { padding: 0; max-width: none; }
+  section.part { break-before: page; margin-top: 0; }
+  h2, h3 { break-after: avoid; }
+  tr, pre, .figure { break-inside: avoid; }
+  body { font-size: 11pt; }
+}
+</style>
+</head>
+<body>
+<button class="menu-btn" id="menuBtn">☰ 목차</button>
+<div class="layout">
+<nav id="nav">
+  <div class="brand">VProSTD_MultiCAM 사용자 매뉴얼</div>
+  <div class="meta">HTML 만든 날짜 2026-12-01</div>
+  <div class="search">
+    <input id="q" type="search" placeholder="검색 (예: 카메라, ERROR, 노출)" autocomplete="off">
+    <div class="count" id="count"></div>
+  </div>
+  <a class="toc-part" href="#s1">1부. 화면</a><ul><li><a href="#s2">1. 화면 보는 법</a></li><li><a href="#s8">2. 판정의 뜻</a></li></ul><a class="toc-part" href="#s9">2부. 작업</a><ul><li><a href="#s10">3. 작업 시작</a></li><li><a href="#s11">4. 작업 중</a></li><li><a href="#s12">5. 제품(레시피) 바꾸기</a></li><li><a href="#s13">6. 작업 끝</a></li></ul><a class="toc-part" href="#s14">3부. 이상할 때</a><ul><li><a href="#s15">7. 상황별 조치</a></li><li><a href="#s16">8. 엔지니어에게 알릴 것</a></li><li><a href="#s17">9. 사용자가 하지 않는 것</a></li></ul><a class="toc-part" href="#s18">부록</a><ul><li><a href="#s19">A. 화면 메시지와 사용자 조치</a></li><li><a href="#s20">B. 판 기록</a></li></ul>
+</nav>
+<main id="main">
+<div class="cover">
+<h1 class="title">VProSTD_MultiCAM 사용자 매뉴얼</h1>
+<div class="subtitle">Vision Inspection 프로그램</div>
+</div>
+<div class="table-wrap"><table><thead><tr><th>항목</th><th>내용</th></tr></thead><tbody><tr><td>프로그램</td><td>VProSTD_MultiCAM (Vision Inspection - 4 CAM)</td></tr><tr><td>대상</td><td>사용자 (작업자): 매일 검사를 돌리는 사람</td></tr><tr><td>매뉴얼 판</td><td>v0.1 (초안)</td></tr><tr><td>작성일</td><td>2026-12-01</td></tr><tr><td>함께 보는 문서</td><td>엔지니어 매뉴얼 (카메라·레시피·설정)</td></tr></tbody></table></div>
+<p>이 매뉴얼은 <strong>RUN 탭</strong>으로 검사를 돌리는 방법을 설명합니다.</p>
+<p>카메라 연결, 레시피 작성, 설정은 엔지니어가 합니다 (엔지니어 매뉴얼).</p>
+<p class="note">그림은 <code>[그림 x-x]</code> 자리에 나중에 넣습니다.</p>
+<section class="part">
+<h1 id="s1">1부. 화면</h1>
+<h2 id="s2">1. 화면 보는 법</h2>
+<div class="figure">그림 1-1: 프로그램 전체 화면 (RUN 탭)<span>그림 준비 중</span></div>
+<p>이 프로그램은 <strong>카메라 4대(CAM1~CAM4)</strong> 로 제품을 검사합니다. 카메라마다 판정(OK / NG)이 따로 나옵니다.</p>
+<h3 id="s3">1-1. 위쪽 (항상 보임)</h3>
+<div class="table-wrap"><table><thead><tr><th>위치</th><th>내용</th></tr></thead><tbody><tr><td>CAM1 ~ CAM4 표시등</td><td>초록 = 그 카메라 연결됨, 회색 = 연결 안 됨. 글자가 흐리면 장비에서 쓰지 않는 카메라</td></tr><tr><td>PLC 표시등</td><td>PLC 연결 상태 (현재 버전은 PLC 연결 기능이 없어 항상 회색)</td></tr><tr><td>Recipe</td><td>지금 쓰는 레시피(검사 제품) 이름</td></tr><tr><td>날짜·시간</td><td>현재 시각</td></tr><tr><td>탭 버튼</td><td>RUN / RECIPE / CONNECT CAMERA / SYSTEM. <strong>사용자는 RUN 탭만 사용합니다.</strong> 나머지 탭 글자는 흐리게 보입니다</td></tr><tr><td>모드 버튼 (EXIT 왼쪽)</td><td><code>작업자 모드</code>(회색) / <code>엔지니어 모드</code>(노랑). 프로그램은 항상 작업자 모드로 시작합니다</td></tr><tr><td>EXIT</td><td>프로그램 종료</td></tr></tbody></table></div>
+<h3 id="s4">1-2. RUN 탭</h3>
+<div class="figure">그림 1-2: RUN 탭 각 부분 번호 표시<span>그림 준비 중</span></div>
+<div class="table-wrap"><table><thead><tr><th>위치</th><th>내용</th></tr></thead><tbody><tr><td>왼쪽 위 4칸</td><td>카메라마다 1칸. CAM1 왼쪽 위, CAM2 오른쪽 위, CAM3 왼쪽 아래, CAM4 오른쪽 아래</td></tr><tr><td>왼쪽 아래 결과 표 4개</td><td>카메라마다 마지막 검사의 측정 항목과 값</td></tr><tr><td>오른쪽 버튼</td><td>AUTO RUN / STOP / COUNT RESET / MODEL LOAD</td></tr><tr><td>오른쪽 카운트</td><td>카메라별 T(검사 개수), OK, NG, 수율(%). OK 는 초록, NG 는 빨강</td></tr><tr><td>오른쪽 LOG</td><td>일어난 일을 시간 순으로 표시. 글자색: 흰색 = 일반, 초록 = OK, 빨강 = NG·오류, 주황 = 경고</td></tr><tr><td>LOG CLEAR</td><td>로그 창 비우기 (파일에 남은 기록은 지워지지 않음)</td></tr><tr><td>맨 아래 상태 줄</td><td>마지막 로그 한 줄</td></tr></tbody></table></div>
+<h3 id="s5">1-3. 카메라 칸</h3>
+<div class="figure">그림 1-3: 카메라 칸 하나 (제목줄과 결과 이미지)<span>그림 준비 중</span></div>
+<p>칸 제목줄 (왼쪽부터)</p>
+<div class="table-wrap"><table><thead><tr><th>위치</th><th>내용</th></tr></thead><tbody><tr><td>이름</td><td>CAM1 ~ CAM4 (엔지니어가 붙인 이름이 함께 보일 수 있음)</td></tr><tr><td>판정 칸</td><td><strong>OK</strong>(초록) / <strong>NG</strong>(빨강) / <strong>ERROR</strong>(주황) / <code>-</code>(아직 검사 안 함) / <code>OFF</code>(이 제품에서 쓰지 않는 카메라)</td></tr><tr><td><code>#123</code></td><td>검사 번호. AUTO RUN 에서 4칸이 같은 번호면 같은 때 찍은 것</td></tr><tr><td><code>14.7 ms</code></td><td>이 카메라 검사에 걸린 시간</td></tr><tr><td><code>T 18 OK 0 NG 18 0.0%</code></td><td>이 카메라의 검사 개수, OK 개수(초록), NG 개수(빨강), 수율</td></tr><tr><td>RUN ONCE</td><td>이 카메라만 1회 검사</td></tr><tr><td>⤢</td><td>이 칸 크게 보기</td></tr></tbody></table></div>
+<p>칸 아래: 마지막 검사 이미지와 검사 그래픽 (측정 선, 값).</p>
+<h3 id="s6">1-4. 크게 보기</h3>
+<ul>
+<li>칸 <strong>제목줄을 더블클릭</strong>하거나 <strong>⤢</strong> 를 누르면 그 카메라 칸만 크게 보입니다.
+</li>
+<li>크게 보는 동안 아래 결과 표는 <strong>그 카메라의 검사 이력</strong>(검사 1회 = 1줄, 최신이 맨 위)으로 바뀝니다.
+</li>
+<li>다시 더블클릭하거나 ⤢ 를 누르면 4칸으로 돌아갑니다.
+</li>
+<li>크게 보는 중에도 다른 카메라 검사는 계속됩니다.
+</li>
+</ul>
+<h3 id="s7">1-5. 결과 표</h3>
+<div class="table-wrap"><table><thead><tr><th>보기</th><th>내용</th></tr></thead><tbody><tr><td>4칸일 때</td><td>카메라마다 표 1개. 한 줄 = 측정 항목 하나 (항목 / 종류 / 값). 값이 True 면 초록, False 면 빨강</td></tr><tr><td>크게 볼 때</td><td>그 카메라의 이력. 한 줄 = 검사 1회 (시간, 번호, 판정, 측정값)</td></tr></tbody></table></div>
+<p>NG 나 ERROR 일 때 값이 비어 있으면, 앞 단계(제품 찾기 등)에서 실패해서 값을 믿을 수 없다는 뜻입니다.</p>
+<h2 id="s8">2. 판정의 뜻</h2>
+<div class="table-wrap"><table><thead><tr><th>판정</th><th>뜻</th></tr></thead><tbody><tr><td>OK</td><td>기준에 맞음</td></tr><tr><td>NG</td><td>기준에 맞지 않음, 또는 제품을 찾지 못함</td></tr><tr><td>ERROR</td><td>검사를 끝까지 하지 못함 (카메라 취득 실패, 레시피 오류 등). 개수는 NG 로 셉니다</td></tr><tr><td>OFF</td><td>이 제품(레시피)에서 쓰지 않는 카메라. 검사하지 않습니다</td></tr></tbody></table></div>
+<p>판정은 <strong>카메라마다 따로</strong> 나옵니다. 4대를 합친 판정은 없습니다.</p>
+</section>
+<section class="part">
+<h1 id="s9">2부. 작업</h1>
+<h2 id="s10">3. 작업 시작</h2>
+<ol>
+<li value="1">같은 PC 에서 QuickBuild 나 다른 검사 프로그램(VProSTD 등)이 켜져 있으면 <strong>먼저 종료</strong>합니다. (같은 카메라를 두 프로그램이 함께 쓰면 연결이 끊어집니다.)
+</li>
+<li value="2">VProSTD_MultiCAM 을 실행합니다. 프로그램이 스스로
+<ul>
+<li>마지막에 쓰던 레시피를 불러오고,</li>
+<li>저장된 카메라 4대에 연결합니다 (몇 초 걸립니다. 그동안 상태 줄에 <code>카메라 자동 연결 중...</code>).</li>
+</ul></li>
+<li value="3">위쪽에서 확인합니다.
+<ul>
+<li><strong>Recipe</strong> 이름이 오늘 검사할 제품인지</li>
+<li><strong>CAM1 ~ CAM4 표시등</strong>이 초록인지 (글자가 흐린 카메라는 장비에서 쓰지 않으므로 회색이어도 됩니다)</li>
+</ul></li>
+<li value="4">카메라 연결에 실패하면 경고 창(<code>카메라에 자동으로 연결하지 못한 채널이 있습니다</code>)이 뜹니다. 카메라 전원·케이블을 확인하고 프로그램을 다시 실행합니다. 그래도 안 되면 엔지니어에게 알립니다.
+</li>
+<li value="5">필요하면 <strong>COUNT RESET</strong> 으로 개수를 0 으로 합니다 (4대 모두, 확인 창에서 예).
+</li>
+<li value="6">기준 제품으로 카메라 칸마다 <strong>RUN ONCE</strong> 를 눌러 OK 가 나오는지 봅니다.
+</li>
+<li value="7"><strong>AUTO RUN</strong> 을 누릅니다.
+</li>
+</ol>
+<h2 id="s11">4. 작업 중</h2>
+<ul>
+<li>AUTO RUN 은 <strong>4대가 함께</strong> 한 번씩 찍고 검사합니다. 칸마다 판정, 개수를 봅니다.
+</li>
+<li>멈출 때는 <strong>STOP</strong> 을 누릅니다. 진행 중인 검사를 끝낸 뒤 멈춥니다 (버튼이 잠시 <code>정지 중...</code>).
+</li>
+<li>AUTO RUN 중에는 다른 탭으로 갈 수 없고, 레시피를 바꾸거나 종료할 수 없습니다. 먼저 STOP 을 누릅니다.
+</li>
+<li>RUN ONCE 는 AUTO RUN 이 멈춰 있을 때 칸마다 따로 누릅니다. 여러 칸을 함께 눌러도 됩니다.
+</li>
+</ul>
+<p><strong>AUTO RUN 이 스스로 멈출 때</strong></p>
+<p><code>AUTO RUN 을 시작하지 못했거나 멈췄습니다</code> 창에 이유가 나옵니다. 로그에는 <code>AUTO: 정지 - &lt;이유&gt;</code>(빨강) 또는 <code>AUTO: 시작할 수 없음 - &lt;이유&gt;</code>(주황)가 남습니다.</p>
+<div class="table-wrap"><table><thead><tr><th>이유 (예)</th><th>뜻</th><th>할 일</th></tr></thead><tbody><tr><td><code>CAM3 연속 오류 3회 (카메라 연결 / 이미지 확인)</code></td><td>그 카메라가 3번 연달아 ERROR</td><td>그 카메라 케이블·전원 확인 → 안 되면 엔지니어에게 알림</td></tr><tr><td><code>CAM4 응답 없음 (10000 ms 초과). 프로그램을 다시 시작하세요.</code></td><td>검사가 정해진 시간 안에 끝나지 않음</td><td><strong>프로그램 종료 → 다시 실행</strong>. 반복되면 엔지니어에게 알림</td></tr><tr><td><code>레시피를 먼저 불러오세요.</code></td><td>레시피가 없음</td><td>MODEL LOAD 로 레시피 선택</td></tr><tr><td><code>CAM2: 카메라가 연결되어 있지 않습니다.</code></td><td>그 카메라 연결 안 됨</td><td>프로그램 종료 → 케이블·전원 확인 → 다시 실행. 안 되면 알림</td></tr><tr><td>그 밖 (<code>Job 이 없습니다</code>, <code>검사할 채널이 없습니다</code> 등)</td><td>레시피·설정 문제</td><td>내용을 엔지니어에게 알림</td></tr></tbody></table></div>
+<h2 id="s12">5. 제품(레시피) 바꾸기</h2>
+<ol>
+<li value="1"><strong>STOP</strong> 을 누릅니다.
+</li>
+<li value="2"><strong>MODEL LOAD</strong> 를 누르고, 목록에서 제품 레시피를 고른 뒤 <strong>LOAD</strong>.
+</li>
+<li value="3">위쪽 <strong>Recipe</strong> 이름이 바뀌었는지 확인합니다. 카메라 4대의 검사 내용과 노출이 한꺼번에 바뀝니다.
+</li>
+<li value="4">칸에 <code>OFF</code> 가 보이면 이 제품에서 쓰지 않는 카메라입니다.
+</li>
+<li value="5">기준 제품으로 <strong>RUN ONCE</strong> (칸마다) → OK 확인 → <strong>AUTO RUN</strong>.
+</li>
+</ol>
+<h2 id="s13">6. 작업 끝</h2>
+<ol>
+<li value="1"><strong>STOP</strong> 을 누릅니다.
+</li>
+<li value="2"><strong>EXIT</strong> 를 누르고 확인 창에서 <strong>예</strong> 를 누릅니다. 카메라는 종료할 때 자동으로 해제됩니다.
+</li>
+</ol>
+</section>
+<section class="part">
+<h1 id="s14">3부. 이상할 때</h1>
+<h2 id="s15">7. 상황별 조치</h2>
+<div class="table-wrap"><table><thead><tr><th>상황</th><th>사용자가 할 일</th></tr></thead><tbody><tr><td>한 카메라만 ERROR 가 계속 나옴</td><td>STOP → 그 카메라 케이블·전원 확인 → 안 되면 엔지니어에게 알림</td></tr><tr><td>기준 제품인데 NG 가 계속 나옴</td><td>STOP → 제품 놓임·위치 확인 → 계속되면 엔지니어에게 알림</td></tr><tr><td>CAM 표시등이 회색 (흐리지 않은 글자)</td><td>프로그램 종료 → 카메라 전원·케이블 확인 → 다시 실행. 안 되면 엔지니어에게 알림</td></tr><tr><td>AUTO RUN 이 스스로 멈춤</td><td>4장 표대로. 이유를 적어 둠</td></tr><tr><td><code>응답 없음</code></td><td>프로그램 종료 → 다시 실행. 반복되면 알림</td></tr><tr><td>칸에 <code>OFF</code> 가 나와야 하는데 판정이 나옴 (또는 반대)</td><td>레시피 이름 확인 → 엔지니어에게 알림</td></tr><tr><td>경고·오류 창이 뜸</td><td>창의 문구를 사진으로 찍거나 적어 두고 엔지니어에게 알림</td></tr><tr><td>다른 탭을 누르자 비밀번호 창이 뜸</td><td><strong>CANCEL</strong> 을 누르고 RUN 탭을 사용</td></tr><tr><td>종료가 안 됨 (<code>검사 중에는 종료할 수 없습니다</code>)</td><td>STOP 을 누른 뒤 다시 EXIT</td></tr></tbody></table></div>
+<h2 id="s16">8. 엔지니어에게 알릴 것</h2>
+<ul>
+<li>일어난 <strong>시간</strong>
+</li>
+<li><strong>어느 카메라</strong>인지 (CAM1 ~ CAM4)
+</li>
+<li>화면 맨 아래 <strong>상태 줄 문구</strong> (또는 로그 창의 빨강·주황 줄)
+</li>
+<li><strong>판정</strong> (NG / ERROR)과 레시피 이름
+</li>
+</ul>
+<h2 id="s17">9. 사용자가 하지 않는 것</h2>
+<ul>
+<li>RECIPE / CONNECT CAMERA / SYSTEM 탭의 값 변경, SAVE, DELETE
+</li>
+<li>엔지니어 모드로 바꾸기 (비밀번호 창에서 CANCEL)
+</li>
+<li>프로그램 강제 종료 (작업 관리자). 카메라가 해제되지 않아 다음 실행이 안 될 수 있습니다
+</li>
+<li>실행 파일 옆 <code>system.xml</code>, 레시피 폴더의 파일을 직접 고치거나 지우기
+</li>
+</ul>
+</section>
+<section class="part">
+<h1 id="s18">부록</h1>
+<h2 id="s19">A. 화면 메시지와 사용자 조치</h2>
+<div class="table-wrap"><table><thead><tr><th>메시지 (화면 / 로그)</th><th>사용자 조치</th></tr></thead><tbody><tr><td><code>카메라에 자동으로 연결하지 못한 채널이 있습니다</code> (시작 때)</td><td>카메라 전원·케이블 확인, 다른 프로그램 종료 → 다시 실행 → 안 되면 알림</td></tr><tr><td><code>[CAMn] CAMERA: 저장된 카메라가 없어 자동 연결하지 않음</code></td><td>엔지니어에게 알림</td></tr><tr><td><code>마지막 레시피를 불러오지 못했습니다</code></td><td>MODEL LOAD 로 직접 선택. 안 되면 알림</td></tr><tr><td><code>RUN ONCE: 레시피를 먼저 불러오세요. (MODEL LOAD)</code></td><td>MODEL LOAD 로 레시피 선택</td></tr><tr><td><code>CAMn: 카메라가 연결되어 있지 않습니다.</code></td><td>표시등 확인 → 프로그램 다시 실행 → 안 되면 알림</td></tr><tr><td><code>[CAMn] AUTO #n: NG ... 실패한 툴: ...</code></td><td>제품 위치·놓임 확인 → 계속되면 알림</td></tr><tr><td><code>[CAMn] AUTO #n: ERROR ...</code></td><td>계속되면 STOP → 알림</td></tr><tr><td><code>CAMn 연속 오류 3회</code></td><td>그 카메라 케이블·전원 확인 → 알림</td></tr><tr><td><code>응답 없음 ... 프로그램을 다시 시작하세요.</code></td><td>프로그램 종료 → 다시 실행</td></tr><tr><td><code>검사(AUTO RUN / RUN ONCE) 중에는 다른 탭으로 이동할 수 없습니다</code></td><td>STOP 후 다시</td></tr><tr><td><code>카메라 자동 연결 중에는 종료할 수 없습니다</code></td><td>잠시 기다린 뒤 다시 EXIT</td></tr><tr><td><code>비밀번호가 맞지 않습니다.</code></td><td>CANCEL 을 누르고 RUN 탭 사용</td></tr><tr><td><code>결과 기록 실패</code> / <code>이미지 저장 실패</code> / <code>Log 파일 쓰기 실패</code></td><td>검사는 계속됩니다. 엔지니어에게 알림 (디스크 공간)</td></tr></tbody></table></div>
+<h2 id="s20">B. 판 기록</h2>
+<div class="table-wrap"><table><thead><tr><th>판</th><th>날짜</th><th>내용</th></tr></thead><tbody><tr><td>v0.1</td><td>2026-12-01</td><td>초안. 그림 미포함</td></tr></tbody></table></div>
+</section>
+</main>
+</div>
+<button class="top" id="topBtn" title="맨 위로">↑</button>
+<script>
+(function () {
+  var main = document.getElementById('main');
+  var nav = document.getElementById('nav');
+  var q = document.getElementById('q');
+  var count = document.getElementById('count');
+  var marks = [], cur = -1, timer = null;
+
+  // ----- 검색: 본문에서 찾은 글자를 표시하고 Enter 로 다음 결과로 이동 -----
+  function clearMarks() {
+    for (var k = 0; k < marks.length; k++) {
+      var m = marks[k], p = m.parentNode;
+      if (!p) continue;
+      p.replaceChild(document.createTextNode(m.textContent), m);
+      p.normalize();
+    }
+    marks = []; cur = -1;
+  }
+  function search(word) {
+    clearMarks();
+    count.innerHTML = '';
+    if (!word) return;
+    var lower = word.toLowerCase();
+    var walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, null);
+    var nodes = [], n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeValue.toLowerCase().indexOf(lower) >= 0) nodes.push(n);
+    }
+    for (var a = 0; a < nodes.length; a++) {
+      var node = nodes[a], text = node.nodeValue, low = text.toLowerCase();
+      var frag = document.createDocumentFragment(), pos = 0, idx;
+      while ((idx = low.indexOf(lower, pos)) >= 0) {
+        frag.appendChild(document.createTextNode(text.slice(pos, idx)));
+        var mk = document.createElement('mark');
+        mk.textContent = text.slice(idx, idx + word.length);
+        frag.appendChild(mk); marks.push(mk);
+        pos = idx + word.length;
+      }
+      frag.appendChild(document.createTextNode(text.slice(pos)));
+      node.parentNode.replaceChild(frag, node);
+    }
+    if (marks.length === 0) { count.textContent = '찾는 글자가 없습니다'; return; }
+    count.innerHTML = '<span id="pos"></span> <button id="prev">▲</button><button id="next">▼</button>';
+    document.getElementById('prev').onclick = function () { go(-1); };
+    document.getElementById('next').onclick = function () { go(1); };
+    go(1);
+  }
+  function go(step) {
+    if (marks.length === 0) return;
+    if (cur >= 0) marks[cur].classList.remove('current');
+    cur = (cur + step + marks.length) % marks.length;
+    marks[cur].classList.add('current');
+    marks[cur].scrollIntoView({ block: 'center' });
+    document.getElementById('pos').textContent = (cur + 1) + ' / ' + marks.length + ' 개';
+  }
+  q.addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () { search(q.value.trim()); }, 250);
+  });
+  q.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); go(e.shiftKey ? -1 : 1); }
+    if (e.key === 'Escape') { q.value = ''; search(''); }
+  });
+
+  // ----- 지금 읽는 장을 목차에 표시 -----
+  var links = nav.querySelectorAll('a[href^="#"]');
+  var heads = [];
+  for (var k = 0; k < links.length; k++) {
+    var h = document.getElementById(links[k].getAttribute('href').slice(1));
+    if (h) heads.push({ h: h, a: links[k] });
+  }
+  function onScroll() {
+    var y = window.scrollY + 80, active = null;
+    for (var k = 0; k < heads.length; k++) { if (heads[k].h.offsetTop <= y) active = heads[k]; }
+    for (var j = 0; j < heads.length; j++) heads[j].a.classList.toggle('active', heads[j] === active);
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  // ----- 좁은 화면: 목차 열고 닫기 -----
+  document.getElementById('menuBtn').onclick = function () { nav.classList.toggle('open'); };
+  nav.addEventListener('click', function (e) { if (e.target.tagName === 'A') nav.classList.remove('open'); });
+  document.getElementById('topBtn').onclick = function () { window.scrollTo(0, 0); };
+
+  // Ctrl+F 대신 검색 칸으로
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'f') { e.preventDefault(); q.focus(); q.select(); }
+  });
+})();
+</script>
+</body>
+</html>

@@ -4,8 +4,19 @@ GigE 카메라 4대와 검사 Job(ToolBlock `.vpp`) 4개를 함께 쓰는 Vision
 VProSTD(카메라 1대)를 복사해서 만들었고, VProSTD 의 안전 규칙(바이트 확인 후 경고, 안전한 저장, 종료 시 카메라 해제)을 그대로 따른다.
 작업 기록과 시험 결과는 `WORKLOG.md` 참고.
 
-> **지금 상태: 5단계 완료 (화면 확인 전)** - 4카메라 Core, 검사 진행(RunCoordinator), 시험 카메라, 4분할 화면을 만들었다.
-> 화면은 이 PC 에서 띄우지 않고 "만들기·배치·RUN ONCE·결과 표" 까지만 시험했다. 화면 확인은 WORKLOG 의 "화면 확인 항목" 으로 사용자가 한다.
+| 문서 | 내용 |
+|---|---|
+| [docs/PRD.md](docs/PRD.md) | 제품 요구사항 (범위, 기능·비기능 요구사항, 미정 사항, 현재 상태) |
+| [docs/DESIGN.md](docs/DESIGN.md) | 상세설계서 (구조, 클래스, 시퀀스, 취득·판정·오류 처리, 데이터 형식, 화면, 스레드, 메모리) |
+| [docs/IMPLEMENTATION_GUIDE.md](docs/IMPLEMENTATION_GUIDE.md) | 구현 가이드 (빌드, 코드 규칙, Job 작성 규칙, 시험, 자주 하는 변경, 문제 해결) |
+| [EQUIPMENT_TEST.md](EQUIPMENT_TEST.md) | 장비 PC 카메라 4대 시험 순서 |
+| `메뉴얼/VProSTD_MultiCAM_사용자_메뉴얼` (.md / .html / .docx) | 사용자(작업자)용: RUN 탭 화면, 작업 순서, 이상할 때 |
+| `메뉴얼/VProSTD_MultiCAM_엔지니어_메뉴얼` (.md / .html / .docx) | 엔지니어용: 설치, SYSTEM·CONNECT CAMERA·RECIPE 탭, Job 작성 규칙, 결과 파일, 메모리, 메시지별 조치 |
+
+매뉴얼은 `.md` 가 원본이다. 고친 뒤 `메뉴얼/tools` 에서 `npm run html`, `npm install` 후 `npm run docx` (docx 는 Word 로 열어 목차 업데이트 후 저장).
+
+> **지금 상태: 0~6단계 완료** - 4카메라 Core, 검사 진행, 시험 카메라, 4분할 화면, 카메라 소프트웨어 트리거 취득, 메모리·시간 로그, 장시간 시험(시험 카메라 30분).
+> 남은 일: 사용자 화면 확인(WORKLOG "화면 확인 항목"), 장비 PC 카메라 4대 시험·8시간 이상 장시간 시험 (나중에).
 
 ```
 [채널 1~4]  카메라 n 취득 (AcqFifo, 코드로 연결)

@@ -1,0 +1,12 @@
+{
+  "name": "vprostd-multicam-manual-tools",
+  "private": true,
+  "description": "VProSTD_MultiCAM 매뉴얼 변환 (Markdown -> Word, HTML). VProSTD 매뉴얼 도구와 같음",
+  "scripts": {
+    "html": "node md2html.js ../VProSTD_MultiCAM_사용자_메뉴얼.md ../VProSTD_MultiCAM_사용자_메뉴얼.html && node md2html.js ../VProSTD_MultiCAM_엔지니어_메뉴얼.md ../VProSTD_MultiCAM_엔지니어_메뉴얼.html",
+    "docx": "node md2docx.js ../VProSTD_MultiCAM_사용자_메뉴얼.md ../VProSTD_MultiCAM_사용자_메뉴얼.docx && node md2docx.js ../VProSTD_MultiCAM_엔지니어_메뉴얼.md ../VProSTD_MultiCAM_엔지니어_메뉴얼.docx"
+  },
+  "dependencies": {
+    "docx": "9.5.1"
+  }
+}
