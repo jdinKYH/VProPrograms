@@ -30,6 +30,21 @@ namespace VProSTD_MultiCAM
         private Button btnCountReset;
         private Button btnModelLoad;
         private Label lblSummary;
+
+        /// <summary>카운트 요약 한 줄의 한 조각 (OK 는 초록, NG 는 빨강으로 그리기 위해 나눔)</summary>
+        private class SummaryPart
+        {
+            public string Text;
+            public Color Color;
+
+            public SummaryPart(string text, Color color)
+            {
+                Text = text;
+                Color = color;
+            }
+        }
+
+        private readonly List<List<SummaryPart>> summaryRows = new List<List<SummaryPart>>();
         private ListBox listLog;
 
         private bool stopping;   // STOP 을 눌렀고 회차가 끝나기를 기다리는 중
@@ -134,6 +149,7 @@ namespace VProSTD_MultiCAM
             lblSummary.ForeColor = Theme.Text;
             lblSummary.Font = new Font("Consolas", 10.5F);
             lblSummary.Padding = new Padding(6);
+            lblSummary.Paint += lblSummary_Paint;   // 글자는 직접 그린다 (Text 는 비워 둠)
 
             Label lblLog = Ui.MakeLabel("LOG", 10F, true);
             lblLog.Bounds = new Rectangle(10, 248, 200, 24);
@@ -207,16 +223,45 @@ namespace VProSTD_MultiCAM
         /// <summary>오른쪽 채널별 카운트 요약</summary>
         private void ShowSummary()
         {
-            List<string> lines = new List<string>();
+            summaryRows.Clear();
             foreach (CameraChannel channel in app.Channels)
             {
                 int total = channel.TotalCount;
                 double yield = total > 0 ? channel.OkCount * 100.0 / total : 0;
                 string name = channel.Label + (channel.IsInspected ? "" : " OFF");
-                lines.Add(name.PadRight(9) + "T " + total.ToString("N0").PadLeft(6) + "  OK " + channel.OkCount.ToString("N0").PadLeft(6) +
-                          "  NG " + channel.NgCount.ToString("N0").PadLeft(5) + "  " + yield.ToString("0.0").PadLeft(5) + "%");
+
+                List<SummaryPart> row = new List<SummaryPart>();
+                row.Add(new SummaryPart(name.PadRight(9) + "T " + total.ToString("N0").PadLeft(6) + "  ", Theme.Text));
+                row.Add(new SummaryPart("OK " + channel.OkCount.ToString("N0").PadLeft(6), Theme.OkText));
+                row.Add(new SummaryPart("  ", Theme.Text));
+                row.Add(new SummaryPart("NG " + channel.NgCount.ToString("N0").PadLeft(5), Theme.NgText));
+                row.Add(new SummaryPart("  " + yield.ToString("0.0").PadLeft(5) + "%", Theme.Text));
+                summaryRows.Add(row);
             }
-            lblSummary.Text = string.Join("\n", lines.ToArray());
+            lblSummary.Invalidate();
+        }
+
+        /// <summary>
+        /// 카운트 요약 그리기. 글꼴이 고정폭(Consolas)이라 글자 수 × 글자 폭으로 다음 조각 위치를 정한다.
+        /// </summary>
+        private void lblSummary_Paint(object sender, PaintEventArgs e)
+        {
+            Font font = lblSummary.Font;
+            TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+            float charWidth = TextRenderer.MeasureText(e.Graphics, "0000000000", font, new Size(int.MaxValue, int.MaxValue), flags).Width / 10F;
+
+            int y = lblSummary.Padding.Top;
+            foreach (List<SummaryPart> row in summaryRows)
+            {
+                int column = 0;
+                foreach (SummaryPart part in row)
+                {
+                    int x = lblSummary.Padding.Left + (int)Math.Round(column * charWidth);
+                    TextRenderer.DrawText(e.Graphics, part.Text, font, new Point(x, y), part.Color, flags);
+                    column += part.Text.Length;
+                }
+                y += font.Height;
+            }
         }
 
         private void UpdateButtons()

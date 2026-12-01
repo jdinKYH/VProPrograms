@@ -47,7 +47,7 @@ namespace VProSTD_MultiCAM
 
             lblInfo = Ui.MakeLabel("", 9.5F);
             lblInfo.Bounds = new Rectangle(278, 0, 300, 40);
-            lblInfo.AutoEllipsis = true;
+            lblInfo.Paint += lblInfo_Paint;   // 글자는 직접 그린다 (Text 는 비워 둠)
 
             btnRunOnce = Ui.MakeButton("RUN ONCE", Theme.Button, 9.5F);
             btnRunOnce.Size = new Size(100, 30);
@@ -107,13 +107,39 @@ namespace VProSTD_MultiCAM
 
         private string lastTimeText = "";
 
+        // 제목줄 시간·카운트 조각 (OK 는 초록, NG 는 빨강). 조각마다 앞에 띄어쓰기를 둔다 (끝 띄어쓰기는 폭 재기에서 빠질 수 있음)
+        private string[] infoTexts = new string[0];
+        private Color[] infoColors = new Color[0];
+
         private void ShowCounts(string timeText)
         {
             lastTimeText = timeText;
             int total = channel.TotalCount;
             double yield = total > 0 ? channel.OkCount * 100.0 / total : 0;
-            lblInfo.Text = timeText + "   T " + total.ToString("N0") + "  OK " + channel.OkCount.ToString("N0") +
-                           "  NG " + channel.NgCount.ToString("N0") + "  " + yield.ToString("0.0") + "%";
+            infoTexts = new string[]
+            {
+                timeText + "   T " + total.ToString("N0"),
+                "  OK " + channel.OkCount.ToString("N0"),
+                "  NG " + channel.NgCount.ToString("N0"),
+                "  " + yield.ToString("0.0") + "%"
+            };
+            infoColors = new Color[] { Theme.SubText, Theme.OkText, Theme.NgText, Theme.SubText };
+            lblInfo.Invalidate();
+        }
+
+        /// <summary>시간·카운트 그리기 (lblInfo.Text 는 비워 두고 조각마다 색을 달리해 그림)</summary>
+        private void lblInfo_Paint(object sender, PaintEventArgs e)
+        {
+            Font font = lblInfo.Font;
+            TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            int x = 0;
+            int y = (lblInfo.Height - font.Height) / 2;
+            for (int i = 0; i < infoTexts.Length; i++)
+            {
+                if (x >= lblInfo.Width) break;
+                TextRenderer.DrawText(e.Graphics, infoTexts[i], font, new Point(x, y), infoColors[i], flags);
+                x += TextRenderer.MeasureText(e.Graphics, infoTexts[i], font, new Size(int.MaxValue, int.MaxValue), flags).Width;
+            }
         }
 
         /// <summary>판정 칸: judge = "OK"/"NG"/"ERROR", null 이면 text 를 회색으로 (대기 "-", 검사 안 함 "OFF")</summary>
