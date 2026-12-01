@@ -39,7 +39,9 @@ namespace VProSTD_MultiCAM
         public int Version = 1;                        // 설정 파일 형식 번호 (항목이 바뀌면 올림)
         public bool AutoConnect = true;                // 프로그램 시작 때 저장된 카메라(채널별 Serial)에 자동 연결
         public int MaxConsecutiveErrors = 3;           // 한 채널이 연속 이만큼 ERROR 이면 AUTO RUN 정지
-        public int ChannelResponseTimeoutMs = 10000;   // 채널 작업(취득+검사)이 이보다 오래 걸리면 "응답 없음"
+        public int ChannelResponseTimeoutMs = 10000;   // 한 회차(취득+검사)가 이보다 오래 걸리면 "응답 없음" → AUTO 정지
+        public bool ParallelInspect = true;            // AUTO 회차에서 4채널 검사를 동시에 (false = 차례로). 장비에서 재 보고 정함
+        public string TriggerMode = TriggerModes.Software;   // 지금은 Software 만. 나중에 Hardware (PLC 신호 1개로 4대)
 
         // 채널 CAM1~CAM4 (ChannelCount 개). 비어 있거나 모자라면 LoadFrom 에서 채운다.
         // [주의] 여기서 미리 채우지 말 것: XmlSerializer 가 파일 내용을 뒤에 덧붙여 8개가 된다.
@@ -199,10 +201,26 @@ namespace VProSTD_MultiCAM
         public double PixelX = 1.0;                    // mm/pixel (ToolBlock 에 PixelX 입력이 있으면 넣어 줌)
         public double PixelY = 1.0;
         public int PacketSize = 0;                     // GigE 패킷 크기. 0 이면 카메라가 정한 값
+
+        // Type = "Fake" 일 때만 쓰는 시험용 설정 (카메라 없이 동시 실행·오류 시험). 비어 있으면 system.xml 에 나오지 않는다.
+        public FakeCameraOptions Fake;
+    }
+
+    /// <summary>
+    /// 시험용 카메라(FakeCameraSource) 설정. 실제 장비에서는 쓰지 않는다.
+    /// </summary>
+    public class FakeCameraOptions
+    {
+        public string ImagePath = "";     // 이미지 파일 또는 폴더 (차례로 돌려줌)
+        public int DelayMs = 100;         // 1장 취득 시간 흉내
+        public int FailEvery = 0;         // n 번째마다 취득 실패 (0 = 실패 없음)
+        public int FailFrom = 0;          // n 번째부터 계속 실패 (케이블 빠짐 흉내, 0 = 없음)
+        public int HangFrom = 0;          // n 번째 취득에서 멈춤 (응답 없음 흉내, 0 = 없음)
     }
 
     public static class CameraTypes
     {
         public const string CognexGigE = "CognexGigE";
+        public const string Fake = "Fake";             // 시험용 (FakeCameraSource)
     }
 }

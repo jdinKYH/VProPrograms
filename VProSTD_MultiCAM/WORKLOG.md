@@ -55,7 +55,30 @@
 - 깨진 vpp → 실패·이전 레시피 유지
 - SAVE(.bak), SAVE AS(경로 바뀜), 삭제(사용자 파일 있으면 폴더 유지), 종료 정리
 
+## 2026-12-01 3·4단계: 검사 진행 + 시험 카메라
+
+- `Triggers.cs`: `ICycleTrigger`, `SoftwareCycleTrigger` (StartGrab 을 모두 보낸 뒤 티켓으로 차례로 받음, File Mode 는 채널별 다음 파일).
+  `HardwareCycleTrigger` 는 자리만 (주석). `SystemSettings.TriggerMode`.
+- `RunCoordinator.cs`:
+  - AUTO (`RunAutoAsync`): [작업 스레드] 취득 → 채널 검사(ParallelInspect 면 동시) → 로그·CSV → [부른 스레드=화면] afterCycle(표시·이미지) → 다음 회차.
+    화면 스레드는 await 만 함 (Wait 없음). 시작 전 확인(레시피·Job·연결·이미지), STOP 은 회차 끝나고, 끝나면 Flush.
+  - 연속 오류 `MaxConsecutiveErrors` 회 → 정지. 한 회차가 `ChannelResponseTimeoutMs` 넘으면 "응답 없음" → 정지, 이후 AUTO/RUN ONCE 막음.
+  - RUN ONCE (`RunOnceAsync`): 채널별, 서로 동시에 가능, AUTO 중 막음, 제한 시간 적용.
+  - Seq: AUTO 회차·RUN ONCE 마다 새 번호. 이미지 저장 `SaveImagesAsync` (작업 스레드).
+- `CameraChannel`: `NextFileImage`, `TryShutdown`(잠금 못 잡으면 건너뜀), 카메라 종류별 열기(Fake).
+- `MultiVisionApp.Shutdown`: 응답 없는 채널은 기다리지 않고 카메라 해제로. `ConnectChannels`: 실제 카메라 채널이 있을 때만 검색.
+- `FakeCameraSource` (4단계): system.xml 채널 `Type=Fake` + `Fake`(이미지 경로, 지연, n번째마다 실패, n번째부터 실패, n번째에서 멈춤).
+- `SystemSettings`: `ParallelInspect`, `TriggerMode`, `FakeCameraOptions`.
+
+시험 (scratch 사본 + C# 시험 프로그램, 시험 카메라만 사용, 실제 카메라 안 건드림) - 모두 통과
+- A File Mode AUTO 5회차: 정지 이유 STOP, 회차마다 4채널, Seq 1씩 증가. (File Mode 회차 약 320ms - 이미지 파일 읽기가 대부분이라 동시/차례 차이 작음)
+- B RUN ONCE 4채널 동시: 결과 4개, Seq 모두 다름
+- C 시험 카메라(1장 400ms) 4대: 연결 전 시작 불가 4건 → 연결 후 가능. 회차 취득 480~520ms (동시 취득, 차례면 1600ms)
+- D CAM2 2번째마다 실패 → ERROR 섞여도 계속, CAM3 3번째부터 실패 → 5회차에 "CAM3 연속 오류 3회" 로 정지
+- E CAM4 2번째 취득에서 멈춤, 제한 3000ms → 3.2초에 "CAM4 응답 없음" 정지, 이후 RUN ONCE·AUTO 거부, 종료 정리 2.2초(CAM4 건너뜀)
+- 채널 CSV 4개, 로그에 AUTO 시작/정지 이유
+
 ## 다음 세션 시작점
 
 - 시험 G 결과 확인 → 취득 400ms 원인 정리 (ThreadTest 다시 빌드함, G 버튼)
-- 3단계: `ICycleTrigger`(Software), `RunCoordinator`(AUTO 동기 회차·채널별 RUN ONCE), Flush, 연속 오류 정지, 응답 제한 시간, Seq
+- 5단계: 화면. LogKind 를 Core 로, QuadPanel(4분할·확대), CONNECT CAMERA·RUN·RECIPE·SYSTEM 탭을 MultiVisionApp/RunCoordinator 로 바꾸고 옛 코드(VisionApp, Recipe.cs, "[1단계 화면용]") 지우기

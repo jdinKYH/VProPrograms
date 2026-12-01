@@ -413,18 +413,29 @@ namespace VProSTD_MultiCAM
         public List<string> ConnectChannels(IEnumerable<int> indices)
         {
             List<string> errors = new List<string>();
+            List<int> list = new List<int>(indices);
 
-            _cameraUsed = true;   // 여는 순간 연결되므로 먼저 표시 (종료 시 해제)
-            CogFrameGrabbers frameGrabbers;
-            try
+            // 실제 카메라 채널이 있을 때만 검색한다 (시험 카메라만 쓰면 카메라 드라이버를 건드리지 않음)
+            bool needSearch = false;
+            foreach (int index in list)
             {
-                frameGrabbers = new CogFrameGrabbers();
+                if (!Channel(index).IsFake) needSearch = true;
             }
-            catch (Exception ex)
+
+            CogFrameGrabbers frameGrabbers = null;
+            if (needSearch)
             {
-                errors.Add("카메라 검색 실패 - " + ex.Message);
-                WriteLog("CAMERA: 카메라 검색 실패 - " + ex.Message, LogKind.Ng);
-                return errors;
+                _cameraUsed = true;   // 검색하는 순간 드라이버가 열리므로 먼저 표시 (종료 시 해제)
+                try
+                {
+                    frameGrabbers = new CogFrameGrabbers();
+                }
+                catch (Exception ex)
+                {
+                    errors.Add("카메라 검색 실패 - " + ex.Message);
+                    WriteLog("CAMERA: 카메라 검색 실패 - " + ex.Message, LogKind.Ng);
+                    return errors;
+                }
             }
 
             List<string> usedSerials = new List<string>();
@@ -433,7 +444,7 @@ namespace VProSTD_MultiCAM
                 if (channel.IsConnected && channel.Camera.Serial.Length > 0) usedSerials.Add(channel.Camera.Serial.ToUpperInvariant());
             }
 
-            foreach (int index in indices)
+            foreach (int index in list)
             {
                 CameraChannel channel = Channel(index);
                 string serial = (channel.Settings.Serial ?? "").Trim().ToUpperInvariant();
@@ -571,11 +582,19 @@ namespace VProSTD_MultiCAM
         /// </summary>
         public void Shutdown()
         {
-            try { UnloadRecipe(); } catch { }
+            // 편집 화면 연결을 먼저 끊는다
+            try { if (RecipeUnloading != null) RecipeUnloading(); } catch { }
+
+            // [안전] 응답 없는 채널(잠금을 못 잡음)은 기다리지 않고 건너뛴다 → 카메라 해제는 반드시 한다
             foreach (CameraChannel channel in Channels)
             {
-                try { channel.Disconnect(); } catch { }
+                try
+                {
+                    if (!channel.TryShutdown(2000)) WriteLogQuietly("[" + channel.Label + "] 응답 없음 - 정리를 건너뛰고 카메라 해제로 넘어감", LogKind.Ng);
+                }
+                catch { }
             }
+            RecipeName = null;
             ReleaseCameras();
         }
 

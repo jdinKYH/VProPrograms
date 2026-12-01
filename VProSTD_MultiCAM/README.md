@@ -4,7 +4,8 @@ GigE 카메라 4대와 검사 Job(ToolBlock `.vpp`) 4개를 함께 쓰는 Vision
 VProSTD(카메라 1대)를 복사해서 만들었고, VProSTD 의 안전 규칙(바이트 확인 후 경고, 안전한 저장, 종료 시 카메라 해제)을 그대로 따른다.
 작업 기록과 시험 결과는 `WORKLOG.md` 참고.
 
-> **지금 상태: 2단계 완료** - 4카메라 Core(채널 설정, 폴더 레시피, CameraChannel, MultiVisionApp, 채널별 기록)를 만들었다.
+> **지금 상태: 4단계 완료** - 4카메라 Core(채널 설정, 폴더 레시피, CameraChannel, MultiVisionApp, 채널별 기록)와
+> 검사 진행(RunCoordinator: AUTO 동기 회차, 채널별 RUN ONCE, 연속 오류 정지, 응답 없음), 시험 카메라(FakeCameraSource)를 만들었다.
 > 화면은 아직 VProSTD 그대로(카메라 1대)이고, 새 Core 는 5단계에서 화면과 연결한다.
 
 ```
@@ -57,8 +58,23 @@ RUN ONCE  : 채널마다 따로
 | `Core/JobRunner.cs` | 채널 설정용 `Run`(PixelX/Y·판정 툴·화면 Record) 과 `GetScriptErrors` 추가 |
 | `Core/CameraSources.cs`, `Core/SystemSettings.cs`, `Core/ResultLogger.cs` | 2단계에서 4카메라용을 덧붙임 (옛 부분은 5단계에서 지움) |
 | `Core/Recipe.cs`, `Core/VisionApp.cs` | 1단계 화면용. 5단계에서 `MultiRecipe.cs`, `MultiVisionApp.cs` 로 바꾸고 지움 |
-| `Core/MultiRecipe.cs`, `Core/CameraChannel.cs`, `Core/MultiVisionApp.cs` | 새 파일 (MultiCAM 만) |
+| `Core/MultiRecipe.cs`, `Core/CameraChannel.cs`, `Core/MultiVisionApp.cs`, `Core/Triggers.cs`, `Core/RunCoordinator.cs`, `Core/FakeCameraSource.cs` | 새 파일 (MultiCAM 만) |
 | `Pages/*`, `MainForm.*` | 5단계부터 4분할로 다시 만듦 |
+
+## 시험 카메라 (카메라 없이 시험)
+
+`system.xml` 채널의 `Type` 을 `Fake` 로 하고 `Fake` 를 넣으면 이미지 파일을 돌려주는 시험 카메라로 연결된다. 실제 장비에서는 쓰지 않는다.
+
+```xml
+<Type>Fake</Type>
+<Fake>
+  <ImagePath>D:\시험이미지</ImagePath>  <!-- 파일 또는 폴더 -->
+  <DelayMs>400</DelayMs>               <!-- 1장 취득 시간 -->
+  <FailEvery>0</FailEvery>             <!-- n 번째마다 실패 -->
+  <FailFrom>0</FailFrom>               <!-- n 번째부터 계속 실패 (케이블 빠짐) -->
+  <HangFrom>0</HangFrom>               <!-- n 번째에서 멈춤 (응답 없음) -->
+</Fake>
+```
 
 ## 빌드
 
@@ -72,7 +88,7 @@ RUN ONCE  : 채널마다 따로
 0. 스레드 확인 시험 (`ThreadTest`) - 완료 (시험 G 카메라 설정 확인은 진행 중)
 1. 프로젝트 복사·이름 변경·빌드, Mutex - 완료
 2. Core (완료): 채널 설정, 폴더 레시피·IMPORT, `CameraChannel`, JobRunner 수정, 로그 잠금·채널별 CSV
-3. **`ICycleTrigger`(Software)**, `RunCoordinator`, Flush, 연속 오류 정지, 응답 제한 시간, Seq
-4. `FakeCameraSource` 로 동시 실행·오류·STOP·종료 시험
-5. 4분할 화면(확대) → CONNECT CAMERA → RUN → RECIPE·SYSTEM
+3. `ICycleTrigger`(Software), `RunCoordinator`, Flush, 연속 오류 정지, 응답 제한 시간, Seq - 완료
+4. `FakeCameraSource` 로 동시 실행·오류·STOP·종료 시험 - 완료
+5. **4분할 화면(확대) → CONNECT CAMERA → RUN → RECIPE·SYSTEM** ← 다음
 6. 저장 정책, 장시간 시험, 문서, 장비 PC 시험

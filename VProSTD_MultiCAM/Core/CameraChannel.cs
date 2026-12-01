@@ -116,8 +116,14 @@ namespace VProSTD_MultiCAM
 
         #region 카메라
 
+        /// <summary>시험용 카메라 채널인지 (Type = Fake)</summary>
+        public bool IsFake
+        {
+            get { return Settings.Type == CameraTypes.Fake; }
+        }
+
         /// <summary>
-        /// 카메라 열기 (이미 열려 있으면 닫고 다시). frameGrabbers 는 부르는 쪽에서 한 번만 검색한 것.
+        /// 카메라 열기 (이미 열려 있으면 닫고 다시). frameGrabbers 는 부르는 쪽에서 한 번만 검색한 것 (시험 카메라면 null 이어도 됨).
         /// 실패하면 예외를 던진다 (MultiVisionApp 이 모아서 알림).
         /// </summary>
         internal void Connect(CogFrameGrabbers frameGrabbers)
@@ -125,8 +131,23 @@ namespace VProSTD_MultiCAM
             WithLock(() =>
             {
                 CloseCamera();
-                Camera = CognexCameraSource.Open(frameGrabbers, Settings);
+                Camera = OpenCamera(frameGrabbers);
             });
+        }
+
+        /// <summary>
+        /// 카메라 종류에 맞는 입력을 만든다. (Euresys CameraLink 는 나중에 여기에 추가)
+        /// </summary>
+        private ICameraSource OpenCamera(CogFrameGrabbers frameGrabbers)
+        {
+            string type = string.IsNullOrEmpty(Settings.Type) ? CameraTypes.CognexGigE : Settings.Type;
+            if (type == CameraTypes.Fake) return new FakeCameraSource(Index, Settings.Fake);
+            if (type == CameraTypes.CognexGigE)
+            {
+                if (frameGrabbers == null) throw new InvalidOperationException("카메라 검색 결과가 없습니다.");
+                return CognexCameraSource.Open(frameGrabbers, Settings);
+            }
+            throw new NotSupportedException("지원하지 않는 카메라 종류입니다: " + type);
         }
 
         internal void Disconnect()
@@ -215,6 +236,20 @@ namespace VProSTD_MultiCAM
                 if (Camera == null) throw new InvalidOperationException(Label + " 카메라가 연결되어 있지 않습니다.");
                 return Camera.CompleteGrab(ticket);
             });
+        }
+
+        /// <summary>File Mode: 다음 이미지 파일을 읽는다. 실패하면 예외.</summary>
+        public ICogImage NextFileImage(out string source)
+        {
+            _lock.Wait();
+            try
+            {
+                return Files.Next(out source);
+            }
+            finally
+            {
+                _lock.Release();
+            }
         }
 
         /// <summary>남은 취득 요청을 지운다 (STOP 등)</summary>
@@ -369,6 +404,26 @@ namespace VProSTD_MultiCAM
         }
 
         #endregion
+
+        /// <summary>
+        /// 종료 정리: timeoutMs 안에 채널 잠금을 잡으면 Job·카메라 입력을 정리하고 true.
+        /// 못 잡으면(채널이 응답 없음) 건드리지 않고 false → 부르는 쪽은 기다리지 않고 카메라 해제로 넘어간다.
+        /// </summary>
+        internal bool TryShutdown(int timeoutMs)
+        {
+            if (!_lock.Wait(timeoutMs)) return false;
+            try
+            {
+                if (Job != null) Job.Dispose();
+                Job = null;
+                CloseCamera();
+                return true;
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
 
         /// <summary>
         /// 정리: Job 과 카메라 입력. 카메라 자체 해제(ReleaseCameras)는 MultiVisionApp 이 종료 때 한다.

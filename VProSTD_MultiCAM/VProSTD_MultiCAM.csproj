@@ -97,6 +97,9 @@
     <Compile Include="Core\MultiRecipe.cs" />
     <Compile Include="Core\CameraChannel.cs" />
     <Compile Include="Core\MultiVisionApp.cs" />
+    <Compile Include="Core\Triggers.cs" />
+    <Compile Include="Core\RunCoordinator.cs" />
+    <Compile Include="Core\FakeCameraSource.cs" />
     <Compile Include="Pages\PasswordForm.cs">
       <SubType>Form</SubType>
     </Compile>
