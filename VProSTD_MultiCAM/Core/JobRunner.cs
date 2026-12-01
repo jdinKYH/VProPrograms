@@ -20,7 +20,8 @@ namespace VProSTD_MultiCAM
         public const string InputImageName = "InputImage";
         public const string ResultName = "Result";
 
-        // RUN 화면에 보여 줄 검사 결과 이미지 (ToolBlock 편집 화면의 LastRun.Locate.CogFixtureTool1.OutputImage)
+        // RUN 화면에 보여 줄 검사 결과 이미지 기본값 (ToolBlock 편집 화면의 LastRun.Locate.CogFixtureTool1.OutputImage).
+        // 채널마다 Job 구조가 다를 수 있으므로 레시피 채널 설정(ChannelRecipe.DisplayRecordName)으로 바꿀 수 있다.
         public const string DisplayRecordName = "Locate.CogFixtureTool1.OutputImage";
 
         public CogToolBlock ToolBlock { get; private set; }
@@ -54,18 +55,35 @@ namespace VProSTD_MultiCAM
         /// 입력 형식이 흑백인데 컬러 이미지가 오면 흑백으로 바꿔서 넣는다.
         /// 검사 때, 그리고 RECIPE 탭 편집 화면에서 바로 실행해 볼 수 있도록 이미지를 고르거나 TRIGGER 할 때 쓴다.
         /// </summary>
-        public void SetInputImage(ICogImage image, SystemSettings system)
+        public void SetInputImage(ICogImage image, double pixelX, double pixelY)
         {
             CogToolBlockTerminal input = ToolBlock.Inputs[InputImageName];
             input.Value = ConvertForInput(image, input.ValueType);
-            SetInputIfExists("PixelX", system.PixelX);
-            SetInputIfExists("PixelY", system.PixelY);
+            SetInputIfExists("PixelX", pixelX);
+            SetInputIfExists("PixelY", pixelY);
+        }
+
+        /// <summary>[1단계 화면용, 5단계에서 지움] 카메라 1대 방식</summary>
+        public void SetInputImage(ICogImage image, SystemSettings system)
+        {
+            SetInputImage(image, system.PixelX, system.PixelY);
         }
 
         /// <summary>
         /// 검사 1회.
         /// </summary>
+        /// <summary>[1단계 화면용, 5단계에서 지움] 카메라 1대 방식</summary>
         public InspectionResult Run(ICogImage image, SystemSettings system, RecipeSettings recipe)
+        {
+            return Run(image, system.PixelX, system.PixelY, recipe.ResultsAnalysisToolName, null);
+        }
+
+        /// <summary>
+        /// 검사 1회 (채널 설정 값으로).
+        /// analysisToolName: 판정할 CogResultsAnalysisTool 이름 (비우면 처음 찾은 것)
+        /// displayRecordName: 화면에 보여 줄 Record (비우면 DisplayRecordName)
+        /// </summary>
+        public InspectionResult Run(ICogImage image, double pixelX, double pixelY, string analysisToolName, string displayRecordName)
         {
             InspectionResult result = new InspectionResult();
             result.Image = image;
@@ -73,7 +91,7 @@ namespace VProSTD_MultiCAM
             // 1) 이미지 넣기
             try
             {
-                SetInputImage(image, system);
+                SetInputImage(image, pixelX, pixelY);
             }
             catch (Exception ex)
             {
@@ -95,7 +113,7 @@ namespace VProSTD_MultiCAM
             }
 
             // 3) 판정. 판정할 곳이 없어도 ERROR 로 두고, 아래 화면 표시·결과 표는 계속 만든다 (이미지는 보여 주기 위해)
-            CogResultsAnalysisTool analysis = ResultsAnalysisReader.Find(ToolBlock, recipe.ResultsAnalysisToolName);
+            CogResultsAnalysisTool analysis = ResultsAnalysisReader.Find(ToolBlock, analysisToolName);
             if (analysis != null) JudgeByAnalysis(analysis, result);
             else JudgeByResultOutput(result);
 
@@ -111,7 +129,7 @@ namespace VProSTD_MultiCAM
             }
 
             // 4) 화면에 보여 줄 Record
-            result.Record = SelectRecord();
+            result.Record = SelectRecord(displayRecordName);
 
             // 5) 결과 표 값 (CogResultsAnalysisTool 의 Input / Output 항목)
             ResultsAnalysisReader.ReadItems(analysis, result.OutputNames, result.OutputValues);
@@ -193,12 +211,13 @@ namespace VProSTD_MultiCAM
         /// 화면에 보여 줄 Record: 검사 결과 이미지 DisplayRecordName.
         /// 이 Record 가 없는 ToolBlock 이면 null → 화면에는 입력 이미지를 그대로 보여 준다.
         /// </summary>
-        private ICogRecord SelectRecord()
+        private ICogRecord SelectRecord(string displayRecordName)
         {
             ICogRecord record = ToolBlock.CreateLastRunRecord();
             if (record == null) return null;
 
-            ICogRecord found = FindRecord(record, DisplayRecordName);
+            string name = string.IsNullOrWhiteSpace(displayRecordName) ? DisplayRecordName : displayRecordName.Trim();
+            ICogRecord found = FindRecord(record, name);
             if (found == null || !(found.Content is ICogImage)) return null;
             return found;
         }
@@ -236,6 +255,22 @@ namespace VProSTD_MultiCAM
                 if (found != null) return found;
             }
             return null;
+        }
+
+        /// <summary>
+        /// 스크립트 컴파일 오류 (VisionPro 는 불러오기 오류 대신 ScriptError 에만 남긴다).
+        /// 정상 기록은 '-' 로 시작하므로, '-' 로 시작하지 않는 줄이 있으면 오류로 본다.
+        /// </summary>
+        public List<string> GetScriptErrors()
+        {
+            List<string> errors = new List<string>();
+            string log = ToolBlock.ScriptError ?? "";
+            foreach (string raw in log.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.Length > 0 && !line.StartsWith("-")) errors.Add(line);
+            }
+            return errors;
         }
 
         /// <summary>

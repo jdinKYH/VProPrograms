@@ -27,7 +27,35 @@
 - `VProSTD_MultiCAM.sln` 에 ThreadTest 프로젝트 포함.
 - 아직 동작은 VProSTD 와 같음 (카메라 1대). 데이터 기본 경로는 실행 파일 옆 `Data` 라 VProSTD 와 섞이지 않음.
 
+## 2026-12-01 2단계: Core
+
+1단계 화면(카메라 1대)이 계속 빌드되도록 새 Core 는 옆에 추가하고, 같이 쓰는 파일은 덧붙이기만 했다 (옛 메서드는 "[1단계 화면용, 5단계에서 지움]").
+
+- `SystemSettings`: `Channels`(4개, `ChannelSettings`: 이름·사용·시리얼·영상 형식·제한 시간·PixelX/Y·PacketSize), `AutoConnect`,
+  `MaxConsecutiveErrors`, `ChannelResponseTimeoutMs`, `Version`. `EnsureChannels` 로 항상 4개 (XmlSerializer 덧붙임 방지). 시험용 `LoadAt`.
+- `MultiRecipe.cs`: `ChannelRecipe`(사용·노출·판정 툴·화면 Record·이미지 경로), `MultiRecipeSettings`(FileMode 1개),
+  `MultiRecipeManager`(폴더 레시피 목록·이름 확인·만들기·복사·삭제(사용자 파일 있으면 폴더 유지)·**IMPORT**(VProSTD .vpp + .recipe.xml 노출·판정 툴)).
+- `JobRunner`: PixelX/Y·판정 툴·화면 Record 를 인자로 받는 `Run`, `GetScriptErrors`.
+- `CameraSources`: `StartGrab`/`CompleteGrab`(받은 티켓만, 다르면 오류)/`Flush`, 실패 시 Flush. 채널용 `Open(CogFrameGrabbers, ChannelSettings)`
+  (검색 1번, 시리얼 필수, PacketSize).
+- `CameraChannel`: 카메라+Job+설정+카운트+연속 오류. 채널 잠금(SemaphoreSlim). `AcquireAndInspect`(RUN ONCE), `Inspect`(AUTO),
+  `CountImageError`, 검사 메서드는 예외를 던지지 않음.
+- `MultiVisionApp`: 레시피 **모두 불러온 뒤에만 교체**(하나라도 실패하면 이전 레시피 유지), 저장·다른 이름 저장(실패 시 새 폴더 정리),
+  `ConnectChannels`(검색 1번, 같은 시리얼 막기, 작업 스레드 가능), `ConnectSavedCameras`, `SaveCameraSettings`, 종료 정리(ReleaseCameras).
+  로그는 `[CAMn]` 머리말. **화면 쪽 이벤트 처리에서 오류가 나도 검사로 번지지 않게** 막음 (시험 중 발견).
+- `ResultLogger`: 파일 쓰기 잠금, 채널별 CSV(`yyyyMMdd_CAMn_result.csv`, Seq·Mode 열), 채널별 이미지 폴더(`CAMn`, 파일 이름에 Seq·판정).
+
+시험 (scratch 사본 exe 를 PowerShell 에서 불러 호출, 시험 이미지 2BL/3TI, VProSTD 레시피 1120_STDJob 사본을 IMPORT. 카메라는 쓰지 않음)
+- system.xml 저장·다시 읽기 2회 → 채널 4개 유지
+- 빈 레시피 만들기·불러오기, IMPORT 4채널 → 노출 20ms 가져옴, 불러오기 OK
+- 4채널 순차 / **병렬(Task) 5회차**: 판정이 이미지마다 같음(2BL OK, 3TI NG), 채널 간 섞임 없음. 5회차 순차 1593ms → 병렬 768ms
+- 채널별 CSV 4개, 로그에 [CAMn], 카운트 정상
+- 카메라 없이 카메라 모드 → 예외 없이 ERROR
+- CAM3.vpp 없음 → 불러오기 실패·이전 레시피 유지 / CAM3 사용 끔 → 불러오기 성공, CAM3 Job 없음
+- 깨진 vpp → 실패·이전 레시피 유지
+- SAVE(.bak), SAVE AS(경로 바뀜), 삭제(사용자 파일 있으면 폴더 유지), 종료 정리
+
 ## 다음 세션 시작점
 
-- 시험 G 결과 확인 → 취득 400ms 원인 정리
-- 2단계: Core (채널 설정, 폴더 레시피, CameraChannel, JobRunner, 로그 잠금·채널별 CSV)
+- 시험 G 결과 확인 → 취득 400ms 원인 정리 (ThreadTest 다시 빌드함, G 버튼)
+- 3단계: `ICycleTrigger`(Software), `RunCoordinator`(AUTO 동기 회차·채널별 RUN ONCE), Flush, 연속 오류 정지, 응답 제한 시간, Seq

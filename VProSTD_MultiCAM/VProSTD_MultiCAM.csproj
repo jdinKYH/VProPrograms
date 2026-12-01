@@ -94,6 +94,9 @@
     <Compile Include="Core\ResultLogger.cs" />
     <Compile Include="Core\VisionApp.cs" />
     <Compile Include="Core\EngineerPassword.cs" />
+    <Compile Include="Core\MultiRecipe.cs" />
+    <Compile Include="Core\CameraChannel.cs" />
+    <Compile Include="Core\MultiVisionApp.cs" />
     <Compile Include="Pages\PasswordForm.cs">
       <SubType>Form</SubType>
     </Compile>

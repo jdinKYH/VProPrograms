@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Windows.Forms;
 using System.Xml.Serialization;
@@ -32,7 +33,25 @@ namespace VProSTD_MultiCAM
         public string EngineerPasswordSalt = "";
         public string EngineerPasswordHash = "";
 
-        public CameraSettings Camera = new CameraSettings();   // CONNECT CAMERA 탭 SAVE 로 저장
+        public CameraSettings Camera = new CameraSettings();   // [1단계 화면용, 5단계에서 지움] 카메라 1대 설정
+
+        // ----- 4카메라 (MultiCAM) -----
+        public int Version = 1;                        // 설정 파일 형식 번호 (항목이 바뀌면 올림)
+        public bool AutoConnect = true;                // 프로그램 시작 때 저장된 카메라(채널별 Serial)에 자동 연결
+        public int MaxConsecutiveErrors = 3;           // 한 채널이 연속 이만큼 ERROR 이면 AUTO RUN 정지
+        public int ChannelResponseTimeoutMs = 10000;   // 채널 작업(취득+검사)이 이보다 오래 걸리면 "응답 없음"
+
+        // 채널 CAM1~CAM4 (ChannelCount 개). 비어 있거나 모자라면 LoadFrom 에서 채운다.
+        // [주의] 여기서 미리 채우지 말 것: XmlSerializer 가 파일 내용을 뒤에 덧붙여 8개가 된다.
+        public List<ChannelSettings> Channels = new List<ChannelSettings>();
+
+        public const int ChannelCount = 4;
+
+        /// <summary>
+        /// 이 설정을 저장할 파일. 비어 있으면 실행 파일 옆 system.xml (시험할 때만 다른 파일을 씀, LoadAt)
+        /// </summary>
+        [XmlIgnore]
+        public string HomeFile;
 
         /// <summary>
         /// 설정 파일 위치: 실행 파일 옆 system.xml
@@ -68,8 +87,36 @@ namespace VProSTD_MultiCAM
 
             if (settings == null) settings = new SystemSettings();
             if (settings.Camera == null) settings.Camera = new CameraSettings();
+            settings.EnsureChannels();
             settings.FillEmptyPaths();
             return settings;
+        }
+
+        /// <summary>
+        /// 지정한 파일을 읽고, 저장(Save)도 그 파일에 한다. 시험용 (실제 프로그램은 Load).
+        /// </summary>
+        public static SystemSettings LoadAt(string path)
+        {
+            SystemSettings settings = LoadFrom(path);
+            settings.HomeFile = path;
+            return settings;
+        }
+
+        /// <summary>
+        /// 채널을 정확히 ChannelCount 개로 맞추고, 번호(1~4)와 빈 이름을 채운다.
+        /// </summary>
+        public void EnsureChannels()
+        {
+            if (Channels == null) Channels = new List<ChannelSettings>();
+            while (Channels.Count > ChannelCount) Channels.RemoveAt(Channels.Count - 1);
+            while (Channels.Count < ChannelCount) Channels.Add(new ChannelSettings());
+
+            for (int i = 0; i < ChannelCount; i++)
+            {
+                if (Channels[i] == null) Channels[i] = new ChannelSettings();
+                Channels[i].Index = i + 1;
+                if (string.IsNullOrWhiteSpace(Channels[i].Name)) Channels[i].Name = "CAM" + (i + 1);
+            }
         }
 
         /// <summary>
@@ -77,7 +124,7 @@ namespace VProSTD_MultiCAM
         /// </summary>
         public void Save()
         {
-            SaveTo(FilePath);
+            SaveTo(string.IsNullOrEmpty(HomeFile) ? FilePath : HomeFile);
         }
 
         /// <summary>
@@ -134,6 +181,24 @@ namespace VProSTD_MultiCAM
         public string VideoFormat = "";                // 비우면 카메라의 첫 번째 영상 형식
         public int TimeoutMs = 2000;                   // 1장 취득 제한 시간
         public bool AutoConnect = true;                // 프로그램 시작 때 저장된 카메라(Serial)에 자동 연결. 끄려면 system.xml 에서 false
+    }
+
+    /// <summary>
+    /// 채널(카메라) 하나의 설정 (장비 설정, 레시피와 무관). system.xml 의 Channels 안에 4개.
+    /// 노출은 제품마다 다르므로 여기 두지 않고 레시피 채널 설정(ChannelRecipe.ExposureMs)에 둔다.
+    /// </summary>
+    public class ChannelSettings
+    {
+        public int Index;                              // 1~4 (EnsureChannels 가 정함)
+        public string Name = "";                       // 화면에 보이는 이름 (예: "상부 좌"). 파일·폴더 이름에는 쓰지 않고 CAM1~4 를 쓴다
+        public bool Enabled = true;                    // 장비에 이 카메라가 있는지. false 면 연결·검사에서 뺀다
+        public string Type = CameraTypes.CognexGigE;
+        public string Serial = "";                     // 카메라 시리얼. 비어 있으면 연결하지 않는다 (첫 번째 카메라로 대신하지 않음)
+        public string VideoFormat = "";                // 비우면 카메라의 첫 번째 영상 형식
+        public int TimeoutMs = 2000;                   // 1장 취득 제한 시간
+        public double PixelX = 1.0;                    // mm/pixel (ToolBlock 에 PixelX 입력이 있으면 넣어 줌)
+        public double PixelY = 1.0;
+        public int PacketSize = 0;                     // GigE 패킷 크기. 0 이면 카메라가 정한 값
     }
 
     public static class CameraTypes

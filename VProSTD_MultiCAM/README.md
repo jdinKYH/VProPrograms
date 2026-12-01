@@ -4,7 +4,8 @@ GigE 카메라 4대와 검사 Job(ToolBlock `.vpp`) 4개를 함께 쓰는 Vision
 VProSTD(카메라 1대)를 복사해서 만들었고, VProSTD 의 안전 규칙(바이트 확인 후 경고, 안전한 저장, 종료 시 카메라 해제)을 그대로 따른다.
 작업 기록과 시험 결과는 `WORKLOG.md` 참고.
 
-> **지금 상태: 1단계** - VProSTD 를 복사해 이름만 바꾼 상태 (아직 카메라 1대로 동작). 4카메라 기능은 2단계부터 넣는다.
+> **지금 상태: 2단계 완료** - 4카메라 Core(채널 설정, 폴더 레시피, CameraChannel, MultiVisionApp, 채널별 기록)를 만들었다.
+> 화면은 아직 VProSTD 그대로(카메라 1대)이고, 새 Core 는 5단계에서 화면과 연결한다.
 
 ```
 [채널 1~4]  카메라 n 취득 (AcqFifo, 코드로 연결)
@@ -53,8 +54,10 @@ RUN ONCE  : 채널마다 따로
 |---|---|
 | `Core/VppFile.cs`, `Core/VppInspector.cs`, `Core/ResultsAnalysisReader.cs`, `Core/EngineerPassword.cs`, `Core/ImageSources.cs`, `Core/InspectionResult.cs` | 같음 |
 | `Controls/StatusLamp.cs`, `Controls/CountCard.cs`, `Theme.cs`, `Pages/PasswordForm.cs` | 같음 |
-| `Core/JobRunner.cs` | 2단계: PixelX/Y·화면 Record 를 채널 설정에서 받음 |
-| `Core/CameraSources.cs`, `Core/SystemSettings.cs`, `Core/Recipe.cs`, `Core/ResultLogger.cs`, `Core/VisionApp.cs` | 2단계부터 다시 만듦 |
+| `Core/JobRunner.cs` | 채널 설정용 `Run`(PixelX/Y·판정 툴·화면 Record) 과 `GetScriptErrors` 추가 |
+| `Core/CameraSources.cs`, `Core/SystemSettings.cs`, `Core/ResultLogger.cs` | 2단계에서 4카메라용을 덧붙임 (옛 부분은 5단계에서 지움) |
+| `Core/Recipe.cs`, `Core/VisionApp.cs` | 1단계 화면용. 5단계에서 `MultiRecipe.cs`, `MultiVisionApp.cs` 로 바꾸고 지움 |
+| `Core/MultiRecipe.cs`, `Core/CameraChannel.cs`, `Core/MultiVisionApp.cs` | 새 파일 (MultiCAM 만) |
 | `Pages/*`, `MainForm.*` | 5단계부터 4분할로 다시 만듦 |
 
 ## 빌드
@@ -67,9 +70,9 @@ RUN ONCE  : 채널마다 따로
 ## 구현 순서
 
 0. 스레드 확인 시험 (`ThreadTest`) - 완료 (시험 G 카메라 설정 확인은 진행 중)
-1. **프로젝트 복사·이름 변경·빌드, Mutex** ← 지금
-2. Core: 채널 설정, 폴더 레시피·IMPORT, `CameraChannel`, JobRunner 수정, 로그 잠금·채널별 CSV
-3. `ICycleTrigger`(Software), `RunCoordinator`, Flush, 연속 오류 정지, 응답 제한 시간, Seq
+1. 프로젝트 복사·이름 변경·빌드, Mutex - 완료
+2. Core (완료): 채널 설정, 폴더 레시피·IMPORT, `CameraChannel`, JobRunner 수정, 로그 잠금·채널별 CSV
+3. **`ICycleTrigger`(Software)**, `RunCoordinator`, Flush, 연속 오류 정지, 응답 제한 시간, Seq
 4. `FakeCameraSource` 로 동시 실행·오류·STOP·종료 시험
 5. 4분할 화면(확대) → CONNECT CAMERA → RUN → RECIPE·SYSTEM
 6. 저장 정책, 장시간 시험, 문서, 장비 PC 시험
