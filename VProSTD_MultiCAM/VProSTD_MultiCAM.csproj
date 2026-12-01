@@ -100,6 +100,7 @@
     <Compile Include="Core\RunCoordinator.cs" />
     <Compile Include="Core\FakeCameraSource.cs" />
     <Compile Include="Core\LogKind.cs" />
+    <Compile Include="Core\ResourceUsage.cs" />
     <Compile Include="Pages\PasswordForm.cs">
       <SubType>Form</SubType>
     </Compile>

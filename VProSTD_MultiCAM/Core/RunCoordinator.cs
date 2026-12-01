@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -134,8 +134,12 @@ namespace VProSTD_MultiCAM
             _app.IsAutoRunning = true;
             _app.WriteLog("AUTO: 시작 (" + ChannelNames(channels) + ", " + Trigger.Name + (_app.FileMode ? ", File Mode" : "") +
                           (_app.System.ParallelInspect ? ", 동시 검사" : ", 차례 검사") + ")");
+            _app.WriteLog("MEM: AUTO 시작 - " + ResourceUsage.Text());
 
             string reason = "STOP";
+            int cycleCount = 0;
+            AutoTimes times = new AutoTimes();
+            Stopwatch memoryClock = Stopwatch.StartNew();
             try
             {
                 while (!token.IsCancellationRequested)
@@ -146,6 +150,8 @@ namespace VProSTD_MultiCAM
                         reason = HungReason();
                         break;
                     }
+                    cycleCount++;
+                    times.Add(cycle);
 
                     if (afterCycle != null)
                     {
@@ -159,11 +165,21 @@ namespace VProSTD_MultiCAM
                         }
                     }
 
+                    ResourceUsage.CollectIfOver(_app.System.MemoryCollectMB);   // 화면 표시·저장이 끝난 뒤 (지난 회차 이미지가 쓰레기가 된 때)
+
                     string errorStop = CheckConsecutiveErrors(channels);
                     if (errorStop != null)
                     {
                         reason = errorStop;
                         break;
+                    }
+
+                    int memoryMinutes = _app.System.MemoryLogMinutes;
+                    if (memoryMinutes > 0 && memoryClock.Elapsed.TotalMinutes >= memoryMinutes)
+                    {
+                        memoryClock.Restart();
+                        _app.WriteLog("MEM: 회차 " + cycleCount + " - " + ResourceUsage.Text());
+                        _app.WriteLog("AUTO: " + times.Text());
                     }
                 }
             }
@@ -176,7 +192,39 @@ namespace VProSTD_MultiCAM
 
             LogKind kind = reason == "STOP" ? LogKind.Info : LogKind.Ng;
             _app.WriteLog("AUTO: 정지 - " + reason, kind);
+            if (cycleCount > 0) _app.WriteLog("AUTO: " + times.Text());
+            _app.WriteLog("MEM: AUTO 정지 (회차 " + cycleCount + ") - " + ResourceUsage.Text());
             return reason;
+        }
+
+        /// <summary>
+        /// AUTO 회차 시간 모음 (로그용). 취득 = 4채널 이미지 받기, 검사 = 취득+검사+CSV, 전체 = 화면 표시·저장까지 한 회차 간격.
+        /// </summary>
+        private class AutoTimes
+        {
+            private int _count;
+            private double _acquireSum;
+            private double _acquireMax;
+            private double _cycleSum;
+            private double _cycleMax;
+            private readonly Stopwatch _total = Stopwatch.StartNew();
+
+            public void Add(CycleResult cycle)
+            {
+                _count++;
+                _acquireSum += cycle.AcquireMs;
+                _cycleSum += cycle.CycleMs;
+                if (cycle.AcquireMs > _acquireMax) _acquireMax = cycle.AcquireMs;
+                if (cycle.CycleMs > _cycleMax) _cycleMax = cycle.CycleMs;
+            }
+
+            public string Text()
+            {
+                if (_count == 0) return "회차 0";
+                return "회차 " + _count + ", 취득 평균 " + (_acquireSum / _count).ToString("0") + " ms (최대 " + _acquireMax.ToString("0") +
+                       "), 검사까지 평균 " + (_cycleSum / _count).ToString("0") + " ms (최대 " + _cycleMax.ToString("0") +
+                       "), 화면 포함 1회차 " + (_total.Elapsed.TotalMilliseconds / _count).ToString("0") + " ms";
+            }
         }
 
         /// <summary>
@@ -299,7 +347,11 @@ namespace VProSTD_MultiCAM
 
             int timeout = _app.System.ChannelResponseTimeoutMs > 0 ? _app.System.ChannelResponseTimeoutMs : 10000;
             Task finished = await Task.WhenAny(work, Task.Delay(timeout));
-            if (finished == work) return await work;
+            if (finished == work)
+            {
+                ResourceUsage.CollectIfOver(_app.System.MemoryCollectMB);
+                return await work;
+            }
 
             IsHung = true;
             ObserveLater(work);

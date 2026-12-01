@@ -68,6 +68,15 @@ RUN ONCE  : 채널마다 따로
 6. **[안전] RECIPE 탭 편집 화면은 그 탭이 보일 때만 ToolBlock 에 연결한다.** 연결된 채로 검사가 작업 스레드에서 같은 ToolBlock 을 실행하면
    편집 화면이 화면 스레드를 기다려 멈출 수 있다 (5단계 시험에서 발견). 이 규칙을 바꾸지 말 것.
 
+## 메모리·시간 로그 (6단계)
+
+- AUTO 시작·정지 때와 `MemoryLogMinutes`(system.xml, 기본 10분)마다 로그에 남긴다.
+  - `MEM: 회차 n - 메모리 .. MB (.NET .. MB, 정리 n회), 핸들 .., GDI .., USER ..`
+  - `AUTO: 회차 n, 취득 평균 .. ms (최대 ..), 검사까지 평균 .. ms (최대 ..), 화면 포함 1회차 .. ms`
+- **메모리 정리** (`MemoryCollectMB`, 기본 1500, 0 = 끔): 검사 뒤 프로그램 메모리가 이 값을 넘으면 작업 스레드에서 .NET 메모리 정리를 한다.
+  VisionPro 이미지는 .NET 밖의 메모리라 .NET 이 정리를 늦게 해서, 정리하지 않으면 이미지가 수 GB 쌓였다 (장시간 시험 최고 5GB).
+- 장비 PC 시험 순서: [`EQUIPMENT_TEST.md`](EQUIPMENT_TEST.md)
+
 ## VProSTD 와 같은 내용의 파일
 
 한쪽에서 버그를 고치면 다른 쪽도 맞춘다.
@@ -80,7 +89,7 @@ RUN ONCE  : 채널마다 따로
 | `Core/JobRunner.cs` | 판정·Record 는 같음. PixelX/Y·판정 툴·화면 Record 를 인자로 받음, `GetScriptErrors` |
 | `Core/CameraSources.cs` | `CognexCameraSource` 는 같음 + 티켓 취득·Flush, 채널용 `Open` |
 | `Core/SystemSettings.cs`, `Core/ResultLogger.cs`, `Core/Recipe.cs`(IMPORT 용 읽기만), `Pages/RecipeSelectForm.cs`, `MainForm.*` | MultiCAM 용으로 바뀜 |
-| `Core/LogKind.cs`, `Core/MultiRecipe.cs`, `Core/CameraChannel.cs`, `Core/MultiVisionApp.cs`, `Core/Triggers.cs`, `Core/RunCoordinator.cs`, `Core/FakeCameraSource.cs`,<br>`Controls/Ui.cs`, `QuadPanel.cs`, `CameraView.cs`, `ChannelRunView.cs`, `ChannelResultTable.cs`, `Pages/RunPage.cs`, `CameraPage.cs`, `RecipePage.cs`, `SystemPage.cs` | MultiCAM 만 (VProSTD 의 VisionApp·디자이너 페이지는 지움) |
+| `Core/LogKind.cs`, `Core/ResourceUsage.cs`, `Core/MultiRecipe.cs`, `Core/CameraChannel.cs`, `Core/MultiVisionApp.cs`, `Core/Triggers.cs`, `Core/RunCoordinator.cs`, `Core/FakeCameraSource.cs`,<br>`Controls/Ui.cs`, `QuadPanel.cs`, `CameraView.cs`, `ChannelRunView.cs`, `ChannelResultTable.cs`, `Pages/RunPage.cs`, `CameraPage.cs`, `RecipePage.cs`, `SystemPage.cs` | MultiCAM 만 (VProSTD 의 VisionApp·디자이너 페이지는 지움) |
 
 ## 시험 카메라 (카메라 없이 시험)
 
@@ -106,10 +115,11 @@ RUN ONCE  : 채널마다 따로
 
 ## 구현 순서
 
-0. 스레드 확인 시험 (`ThreadTest`) - 완료 (시험 G 카메라 설정 확인은 진행 중)
+0. 스레드 확인 시험 (`ThreadTest`) - 완료 (시험 G·H 로 취득 방식 정함)
 1. 프로젝트 복사·이름 변경·빌드, Mutex - 완료
 2. Core (완료): 채널 설정, 폴더 레시피·IMPORT, `CameraChannel`, JobRunner 수정, 로그 잠금·채널별 CSV
 3. `ICycleTrigger`(Software), `RunCoordinator`, Flush, 연속 오류 정지, 응답 제한 시간, Seq - 완료
 4. `FakeCameraSource` 로 동시 실행·오류·STOP·종료 시험 - 완료
 5. 4분할 화면(확대) → CONNECT CAMERA → RUN → RECIPE·SYSTEM - 완료 (화면 확인은 사용자)
-6. **화면 확인 반영, 장시간 시험, 장비 PC 시험(카메라 4대), 문서** ← 다음
+6. 장시간 시험(시험 카메라, 이 PC) - 완료, 메모리·시간 로그, 메모리 정리, 장비 PC 시험 순서(`EQUIPMENT_TEST.md`) - 완료
+   → **남은 일: 화면 확인 반영, 장비 PC 시험(카메라 4대)** (사용자)

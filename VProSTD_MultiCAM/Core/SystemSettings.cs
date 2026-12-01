@@ -41,6 +41,8 @@ namespace VProSTD_MultiCAM
         public int ChannelResponseTimeoutMs = 10000;   // 한 회차(취득+검사)가 이보다 오래 걸리면 "응답 없음" → AUTO 정지
         public bool ParallelInspect = true;            // AUTO 회차에서 4채널 검사를 동시에 (false = 차례로). 장비에서 재 보고 정함
         public string TriggerMode = TriggerModes.Software;   // 지금은 Software 만. 나중에 Hardware (PLC 신호 1개로 4대)
+        public int MemoryLogMinutes = 10;              // AUTO RUN 중 메모리·핸들 수를 이 간격(분)으로 로그에 남김. 0 = 시작·정지 때만
+        public int MemoryCollectMB = 1500;             // 검사 뒤 프로그램 메모리가 이보다 크면 메모리 정리 (VisionPro 이미지가 쌓이지 않게). 0 = 끔
 
         // 채널 CAM1~CAM4 (ChannelCount 개). 비어 있거나 모자라면 LoadFrom 에서 채운다.
         // [주의] 여기서 미리 채우지 말 것: XmlSerializer 가 파일 내용을 뒤에 덧붙여 8개가 된다.
