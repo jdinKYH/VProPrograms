@@ -1,40 +1,41 @@
-using Cognex.VisionPro;
-using Cognex.VisionPro.Display;
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace VProSTD_MultiCAM
 {
     /// <summary>
-    /// Log 한 줄의 종류. 종류마다 글자색이 다르다.
+    /// [RUN] 탭: 검사 실행 화면 (칸 4개라 디자이너 없이 코드로 만든다)
+    ///   왼쪽 위  : 채널 4분할 (판정·시간·카운트·RUN ONCE, 결과 이미지). 칸 제목줄 더블클릭 / ⤢ = 확대
+    ///   왼쪽 아래: 채널별 결과 표 4개 (최근 값). 확대하면 그 채널의 이력 표만 크게
+    ///   오른쪽   : AUTO RUN / STOP / COUNT RESET / MODEL LOAD, 채널별 카운트, Log (하나)
+    /// AUTO RUN 은 4채널이 한 회차씩 같이 (RunCoordinator), RUN ONCE 는 칸마다 따로.
     /// </summary>
-    public enum LogKind
+    public class RunPage : UserControl
     {
-        Info,       // 일반 (흰색)
-        Ok,         // OK 판정 (초록)
-        Ng,         // NG 판정 / 오류 (빨강)
-        Warning     // 경고 (주황)
-    }
+        private const int MaxLogLines = 2000;
 
-    /// <summary>
-    /// [RUN] 탭: 검사 실행 화면
-    ///   왼쪽   : 검사 결과 이미지 (CogRecordDisplay)
-    ///   오른쪽 : OK/NG, 카운트 카드, AUTO RUN / STOP / RUN ONCE, Log
-    ///   아래   : 검사 결과 표 (CogResultsAnalysisTool 의 Input / Output 항목, 최신이 맨 위)
-    /// </summary>
-    public partial class RunPage : UserControl
-    {
-        private const int MaxGridRows = 1000;   // 결과 표 최대 줄 수 (넘으면 오래된 줄부터 지움)
-        private const int MaxLogLines = 2000;   // 화면 Log 최대 줄 수
+        private MultiVisionApp app;
+        private RunCoordinator run;
 
-        private VisionApp app;
-        private CogRecordDisplay display;       // 검사 결과 이미지 화면
-        private Timer autoTimer;                // AUTO RUN 반복용
+        private readonly QuadPanel quad = new QuadPanel();
+        private readonly ChannelRunView[] views = new ChannelRunView[4];
+        private readonly ChannelResultTable[] tables = new ChannelResultTable[4];
+        private readonly TableLayoutPanel tableArea = new TableLayoutPanel();
 
-        /// <summary>
-        /// Log 목록에 넣는 한 줄 (글자 + 종류)
-        /// </summary>
+        private Button btnAutoRun;
+        private Button btnStop;
+        private Button btnCountReset;
+        private Button btnModelLoad;
+        private Label lblSummary;
+        private ListBox listLog;
+
+        private bool stopping;   // STOP 을 눌렀고 회차가 끝나기를 기다리는 중
+        private int onceRunning; // 진행 중인 RUN ONCE 수
+
+        /// <summary>Log 목록에 넣는 한 줄 (글자 + 종류)</summary>
         private class LogLine
         {
             public string Text;
@@ -48,317 +49,343 @@ namespace VProSTD_MultiCAM
 
         public RunPage()
         {
-            InitializeComponent();
+            BackColor = Theme.Background;
+            Padding = new Padding(10);
         }
 
-        /// <summary>
-        /// MainForm 이 프로그램 시작 때 한 번 부른다.
-        /// </summary>
-        public void Init(VisionApp visionApp)
+        public void Init(MultiVisionApp visionApp, RunCoordinator coordinator)
         {
             app = visionApp;
-            app.LogAdded += AddLog;
+            run = coordinator;
+
+            BuildRightPanel();
+
+            // 왼쪽: 위 4분할 + 아래 결과 표
+            Panel left = new Panel();
+            left.Dock = DockStyle.Fill;
+            left.BackColor = Theme.Background;
+
+            tableArea.Dock = DockStyle.Bottom;
+            tableArea.Height = 240;
+            tableArea.ColumnCount = 4;
+            tableArea.RowCount = 1;
+            tableArea.BackColor = Theme.Background;
+            tableArea.Padding = new Padding(0, 6, 0, 0);
+            for (int i = 0; i < 4; i++) tableArea.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            tableArea.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            quad.Dock = DockStyle.Fill;
+            quad.ZoomChanged += OnZoomChanged;
+
+            for (int i = 0; i < 4; i++)
+            {
+                views[i] = new ChannelRunView(app.Channels[i]);
+                views[i].RunOnceRequested += index => RunOnce(index);
+                views[i].ZoomRequested += index => quad.ToggleZoom(index);
+                quad.SetCell(i + 1, views[i]);
+
+                tables[i] = new ChannelResultTable(i + 1);
+                tables[i].Dock = DockStyle.Fill;
+                tables[i].Margin = new Padding(i == 0 ? 0 : 3, 0, i == 3 ? 0 : 3, 0);
+                tableArea.Controls.Add(tables[i], i, 0);
+            }
+
+            left.Controls.Add(quad);
+            left.Controls.Add(tableArea);
+
+            Panel gap = new Panel();
+            gap.Dock = DockStyle.Right;
+            gap.Width = 10;
+            gap.BackColor = Theme.Background;
+
+            Controls.Add(left);
+            Controls.Add(gap);
+            Controls.Add(rightPanel);
+
+            app.LogAdded += (text, kind) => Ui.Post(this, () => AddLog(text, kind));
             app.RecipeChanged += OnRecipeChanged;
+            app.SystemChanged += RefreshViews;
+            app.RecipeSettingsChanged += RefreshViews;
 
-            // 이미지 화면은 Cognex 컨트롤이라 디자이너 대신 코드로 넣는다
-            display = new CogRecordDisplay();
-            display.Dock = DockStyle.Fill;
-            panelDisplay.Controls.Add(display);
-
-            autoTimer = new Timer();
-            autoTimer.Interval = 10;
-            autoTimer.Tick += autoTimer_Tick;
-
-            ShowJudge(null);
-            ShowCounts(0, 0, 0);
+            RefreshViews();
             UpdateButtons();
         }
+
+        private Panel rightPanel;
+
+        private void BuildRightPanel()
+        {
+            rightPanel = Ui.MakePanel();
+            rightPanel.Dock = DockStyle.Right;
+            rightPanel.Width = 420;
+
+            btnAutoRun = Ui.MakeButton("AUTO RUN", Theme.Blue, 14F);
+            btnAutoRun.Bounds = new Rectangle(10, 10, 196, 56);
+            btnStop = Ui.MakeButton("STOP", Theme.Red, 14F);
+            btnStop.Bounds = new Rectangle(214, 10, 196, 56);
+            btnCountReset = Ui.MakeButton("COUNT RESET", Theme.Button, 11F);
+            btnCountReset.Bounds = new Rectangle(10, 74, 196, 44);
+            btnModelLoad = Ui.MakeButton("MODEL LOAD", Theme.Button, 11F);
+            btnModelLoad.Bounds = new Rectangle(214, 74, 196, 44);
+
+            lblSummary = new Label();
+            lblSummary.Bounds = new Rectangle(10, 128, 400, 112);
+            lblSummary.BackColor = Theme.Input;
+            lblSummary.ForeColor = Theme.Text;
+            lblSummary.Font = new Font("Consolas", 10.5F);
+            lblSummary.Padding = new Padding(6);
+
+            Label lblLog = Ui.MakeLabel("LOG", 10F, true);
+            lblLog.Bounds = new Rectangle(10, 248, 200, 24);
+
+            listLog = new ListBox();
+            listLog.Bounds = new Rectangle(10, 274, 400, 560);
+            listLog.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            listLog.BackColor = Theme.Input;
+            listLog.ForeColor = Theme.Text;
+            listLog.BorderStyle = BorderStyle.FixedSingle;
+            listLog.DrawMode = DrawMode.OwnerDrawFixed;
+            listLog.Font = new Font("Consolas", 9.5F);
+            listLog.ItemHeight = 19;
+            listLog.HorizontalScrollbar = true;
+            listLog.IntegralHeight = false;
+            listLog.DrawItem += listLog_DrawItem;
+
+            Button btnLogClear = Ui.MakeButton("LOG CLEAR", Theme.Button, 9.5F);
+            btnLogClear.Size = new Size(120, 32);
+            btnLogClear.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+
+            rightPanel.Controls.Add(btnAutoRun);
+            rightPanel.Controls.Add(btnStop);
+            rightPanel.Controls.Add(btnCountReset);
+            rightPanel.Controls.Add(btnModelLoad);
+            rightPanel.Controls.Add(lblSummary);
+            rightPanel.Controls.Add(lblLog);
+            rightPanel.Controls.Add(listLog);
+            rightPanel.Controls.Add(btnLogClear);
+            rightPanel.Resize += (s, e) =>
+            {
+                btnLogClear.Location = new Point(rightPanel.Width - btnLogClear.Width - 10, rightPanel.Height - btnLogClear.Height - 10);
+                listLog.Height = Math.Max(60, btnLogClear.Top - 8 - listLog.Top);
+            };
+
+            btnAutoRun.Click += btnAutoRun_Click;
+            btnStop.Click += btnStop_Click;
+            btnCountReset.Click += btnCountReset_Click;
+            btnModelLoad.Click += btnModelLoad_Click;
+            btnLogClear.Click += (s, e) => listLog.Items.Clear();
+        }
+
+        #region 화면 상태
 
         private void OnRecipeChanged()
         {
-            gridResult.Rows.Clear();
-            gridResult.Columns.Clear();
-            ShowJudge(null);
+            foreach (ChannelRunView view in views) view.Clear();
+            foreach (ChannelResultTable table in tables) table.Clear();
+            RefreshViews();
         }
 
-        #region 검사 실행
-
-        private void btnRunOnce_Click(object sender, EventArgs e)
+        private void RefreshViews()
         {
-            RunOneInspection();
-        }
-
-        /// <summary>
-        /// 검사 1회 실행 후 화면 갱신. 결과를 돌려준다 (실행하지 못했으면 null).
-        /// </summary>
-        private InspectionResult RunOneInspection()
-        {
-            if (app.Job == null)
-            {
-                app.WriteLog("레시피를 먼저 불러오세요. (Load Recipe)", LogKind.Warning);
-                return null;
-            }
-
-            InspectionResult result;
-            try
-            {
-                result = app.InspectOnce();
-            }
-            catch (Exception ex)
-            {
-                app.WriteLog("RUN 오류: " + ex.Message, LogKind.Ng);
-                return null;
-            }
-
-            ShowResult(result);
-            return result;
-        }
-
-        /// <summary>
-        /// 결과를 화면에 표시하고, 이미지를 저장한다.
-        /// </summary>
-        private void ShowResult(InspectionResult result)
-        {
-            ShowJudge(result.Ok);
-            ShowCounts(app.TotalCount, app.OkCount, app.NgCount);
-            AddGridRow(result);
-
-            // 이미지 화면
-            try
-            {
-                if (result.Record != null) display.Record = result.Record;
-                else if (result.Image != null) display.Image = result.Image;
-                display.Fit(true);
-            }
-            catch (Exception ex)
-            {
-                app.WriteLog("화면 표시 실패: " + ex.Message, LogKind.Warning);
-            }
-
-            // 이미지 저장 (Result Save 는 검사 그래픽이 그려진 화면을 그림으로 만들어 저장)
-            if (result.Image == null) return;
-
-            Image resultBitmap = null;
-            try
-            {
-                if (app.System.ResultSave)
-                {
-                    resultBitmap = display.CreateContentBitmap(CogDisplayContentBitmapConstants.Image, null, 0);
-                }
-            }
-            catch (Exception ex)
-            {
-                app.WriteLog("결과 화면 그림 만들기 실패: " + ex.Message, LogKind.Warning);
-            }
-
-            app.SaveImages(result, resultBitmap);
-            if (resultBitmap != null) resultBitmap.Dispose();
-        }
-
-        #endregion
-
-        #region AUTO RUN / STOP
-
-        private void btnAutoRun_Click(object sender, EventArgs e)
-        {
-            if (app.Job == null)
-            {
-                app.WriteLog("레시피를 먼저 불러오세요. (Load Recipe)", LogKind.Warning);
-                return;
-            }
-
-            // File Mode 에서 이미 끝까지 읽었으면 처음부터 다시
-            if (app.FileMode && !app.Files.HasNext) app.Files.Rewind();
-
-            app.IsAutoRunning = true;
-            app.WriteLog("AUTO RUN 시작");
-            UpdateButtons();
-            autoTimer.Start();
-        }
-
-        private void btnStop_Click(object sender, EventArgs e)
-        {
-            StopAutoRun("STOP");
-        }
-
-        /// <summary>
-        /// 반복 실행: 검사 1회가 끝나면 다음 검사를 예약한다.
-        /// </summary>
-        private void autoTimer_Tick(object sender, EventArgs e)
-        {
-            autoTimer.Stop();   // 검사가 끝날 때까지 다음 Tick 이 오지 않게
-
-            InspectionResult result = RunOneInspection();
-            if (!app.IsAutoRunning) return;   // 검사 중에 STOP 을 눌렀음
-
-            if (result == null)
-            {
-                StopAutoRun("실행 오류");
-                return;
-            }
-            // 카메라 모드에서 이미지를 얻지 못하면 멈춘다 (연결 끊김 등).
-            // File Mode 는 읽을 수 없는 파일을 오류로 기록하고 다음 파일로 넘어간다.
-            if (!app.FileMode && result.IsError && result.Image == null)
-            {
-                StopAutoRun("카메라에서 이미지를 얻지 못함");
-                return;
-            }
-            if (app.FileMode && !app.Files.HasNext)
-            {
-                StopAutoRun("폴더의 마지막 이미지까지 검사함");
-                return;
-            }
-
-            autoTimer.Start();
-        }
-
-        private void StopAutoRun(string reason)
-        {
-            if (!app.IsAutoRunning) return;
-
-            autoTimer.Stop();
-            app.IsAutoRunning = false;
-            app.WriteLog("AUTO RUN 정지: " + reason, LogKind.Warning);
+            foreach (ChannelRunView view in views) view.RefreshHeader();
+            ShowSummary();
             UpdateButtons();
         }
 
-        /// <summary>
-        /// MainForm 이 종료할 때 부른다.
-        /// </summary>
-        public void StopIfRunning()
+        private void OnZoomChanged(int index)
         {
-            StopAutoRun("프로그램 종료");
+            // 확대: 그 채널 이력 표만 전체 너비로. 4분할: 최근 값 표 4개
+            for (int i = 0; i < 4; i++)
+            {
+                bool show = index == 0 || index == i + 1;
+                tables[i].Visible = show;
+                tables[i].ShowHistory(index != 0);
+                tableArea.ColumnStyles[i].Width = index == 0 ? 25F : (show ? 100F : 0F);
+            }
+        }
+
+        /// <summary>오른쪽 채널별 카운트 요약</summary>
+        private void ShowSummary()
+        {
+            List<string> lines = new List<string>();
+            foreach (CameraChannel channel in app.Channels)
+            {
+                int total = channel.TotalCount;
+                double yield = total > 0 ? channel.OkCount * 100.0 / total : 0;
+                string name = channel.Label + (channel.IsInspected ? "" : " OFF");
+                lines.Add(name.PadRight(9) + "T " + total.ToString("N0").PadLeft(6) + "  OK " + channel.OkCount.ToString("N0").PadLeft(6) +
+                          "  NG " + channel.NgCount.ToString("N0").PadLeft(5) + "  " + yield.ToString("0.0").PadLeft(5) + "%");
+            }
+            lblSummary.Text = string.Join("\n", lines.ToArray());
         }
 
         private void UpdateButtons()
         {
-            bool running = app != null && app.IsAutoRunning;
-            btnAutoRun.Enabled = !running;
-            btnRunOnce.Enabled = !running;
-            btnModelLoad.Enabled = !running;
-            btnStop.Enabled = running;
+            bool auto = app.IsAutoRunning;
+            bool hung = run.IsHung;
+            btnAutoRun.Enabled = !auto && !hung && onceRunning == 0;
+            btnStop.Enabled = auto && !stopping;
+            btnStop.Text = stopping ? "정지 중..." : "STOP";
+            btnModelLoad.Enabled = !auto && onceRunning == 0;
+            btnCountReset.Enabled = !auto;
+            foreach (ChannelRunView view in views) view.SetRunOnceEnabled(!auto && !hung);
         }
 
         #endregion
 
-        #region 판정 / 카운트 표시
+        #region 결과 표시
 
         /// <summary>
-        /// 판정 칸 표시. ok = true(OK, 초록) / false(NG, 빨강) / null(대기, 회색)
+        /// 채널 결과를 화면에 보여 주고, 저장할 결과 화면 그림을 만든다 (화면 스레드). 저장할 것이 없으면 null.
         /// </summary>
-        public void ShowJudge(bool? ok)
+        private Image ShowResult(ChannelRunResult result)
         {
-            if (ok == true)
+            ChannelRunView view = views[result.Index - 1];
+            tables[result.Index - 1].Add(result);
+            try
             {
-                lblJudge.Text = "OK";
-                lblJudge.BackColor = Theme.OkFill;
-                lblJudge.ForeColor = Color.White;
+                view.ShowResult(result);
             }
-            else if (ok == false)
+            catch (Exception ex)
             {
-                lblJudge.Text = "NG";
-                lblJudge.BackColor = Theme.NgFill;
-                lblJudge.ForeColor = Color.White;
+                app.WriteLog(result.Index, "화면 표시 실패: " + ex.Message, LogKind.Warning);
+                return null;
             }
-            else
+
+            if (result.Result.Image == null || !app.System.ShouldSaveResult(result.Result.Ok)) return null;
+            try
             {
-                lblJudge.Text = "-";
-                lblJudge.BackColor = Theme.Button;
-                lblJudge.ForeColor = Theme.SubText;
+                return view.CreateResultBitmap();
+            }
+            catch (Exception ex)
+            {
+                app.WriteLog(result.Index, "결과 화면 그림 만들기 실패: " + ex.Message, LogKind.Warning);
+                return null;
             }
         }
 
         /// <summary>
-        /// 카운트 카드 4개를 갱신한다. YIELD = OK / TOTAL x 100
+        /// 결과 표시 → 이미지 저장 (저장은 작업 스레드, 끝날 때까지 기다린 뒤 그림 정리)
         /// </summary>
-        public void ShowCounts(int total, int ok, int ng)
+        private async Task ShowAndSaveAsync(IList<ChannelRunResult> results)
         {
-            double yield = 0;
-            if (total > 0) yield = ok * 100.0 / total;
+            List<Task> saves = new List<Task>();
+            List<Image> bitmaps = new List<Image>();
+            foreach (ChannelRunResult result in results)
+            {
+                Image bitmap = ShowResult(result);
+                if (bitmap != null) bitmaps.Add(bitmap);
+                saves.Add(run.SaveImagesAsync(result, bitmap));
+            }
+            ShowSummary();
 
-            cardTotal.Value = total.ToString("N0");   // 1,420 처럼 쉼표 넣기
-            cardOk.Value = ok.ToString("N0");
-            cardNg.Value = ng.ToString("N0");
-            cardYield.Value = yield.ToString("0.00");
+            try
+            {
+                await Task.WhenAll(saves);
+            }
+            finally
+            {
+                foreach (Image bitmap in bitmaps) bitmap.Dispose();
+            }
         }
+
+        #endregion
+
+        #region AUTO RUN / STOP / RUN ONCE
+
+        private async void btnAutoRun_Click(object sender, EventArgs e)
+        {
+            // File Mode 에서 끝까지 읽은 폴더는 처음부터 (VProSTD 와 달리 4채널은 끝에서 처음으로 돌아가며 계속 검사)
+            foreach (CameraChannel channel in app.Channels)
+            {
+                if (app.FileMode && !channel.Files.HasNext) channel.Files.Rewind();
+            }
+
+            stopping = false;
+            Task<string> auto = run.RunAutoAsync(cycle => ShowAndSaveAsync(cycle.Channels));
+            UpdateButtons();   // RunAutoAsync 가 IsAutoRunning 을 켠 뒤
+
+            string reason = await auto;
+            stopping = false;
+            UpdateButtons();
+            ShowSummary();
+
+            if (reason != "STOP")
+            {
+                MessageBox.Show("AUTO RUN 을 시작하지 못했거나 멈췄습니다.\n\n" + reason, "AUTO RUN", MessageBoxButtons.OK,
+                    run.IsHung ? MessageBoxIcon.Error : MessageBoxIcon.Warning);
+            }
+        }
+
+        private void btnStop_Click(object sender, EventArgs e)
+        {
+            if (!app.IsAutoRunning) return;
+            stopping = true;
+            run.StopAuto();   // 진행 중인 회차가 끝나면 멈춤
+            UpdateButtons();
+        }
+
+        private async void RunOnce(int index)
+        {
+            if (app.IsAutoRunning) return;
+            if (app.RecipeName == null)
+            {
+                app.WriteLog(index, "RUN ONCE: 레시피를 먼저 불러오세요. (MODEL LOAD)", LogKind.Warning);
+                return;
+            }
+
+            onceRunning++;
+            views[index - 1].SetRunOnceEnabled(false);
+            UpdateButtons();
+            try
+            {
+                ChannelRunResult result = await run.RunOnceAsync(index);
+                if (result != null) await ShowAndSaveAsync(new[] { result });
+                else if (run.IsHung)
+                {
+                    MessageBox.Show("CAM" + index + " 응답 없음. 프로그램을 다시 시작하세요.", "RUN ONCE", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+            finally
+            {
+                onceRunning--;
+                UpdateButtons();
+            }
+        }
+
+        /// <summary>MainForm 이 종료할 때 부른다</summary>
+        public void StopIfRunning()
+        {
+            if (app.IsAutoRunning) run.StopAuto();
+        }
+
+        /// <summary>RUN ONCE 가 진행 중인지 (종료·탭 이동 막기)</summary>
+        public bool IsBusy
+        {
+            get { return onceRunning > 0 || app.IsAutoRunning; }
+        }
+
+        #endregion
+
+        #region COUNT RESET / MODEL LOAD
 
         private void btnCountReset_Click(object sender, EventArgs e)
         {
-            DialogResult answer = MessageBox.Show("카운트를 0 으로 초기화할까요?", "COUNT RESET",
+            DialogResult answer = MessageBox.Show("4채널 카운트를 모두 0 으로 초기화할까요?", "COUNT RESET",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
             if (answer != DialogResult.Yes) return;
 
-            app.ResetCounts();
-            ShowCounts(0, 0, 0);
-            app.WriteLog("COUNT RESET");
+            foreach (CameraChannel channel in app.Channels) channel.ResetCounts();
+            RefreshViews();
+            app.WriteLog("COUNT RESET (4채널)");
         }
-
-        #endregion
-
-        #region 결과 표
-
-        /// <summary>
-        /// 결과 표 맨 위에 한 줄 추가. 열 = Time, Judge, CogResultsAnalysisTool 의 Input / Output 항목들.
-        /// 항목이 바뀌면 열을 다시 만든다.
-        /// </summary>
-        private void AddGridRow(InspectionResult result)
-        {
-            // 오류 결과(출력 값 없음)는 열을 바꾸지 않고 Time / Judge 만 채운다 (표가 지워지지 않게)
-            bool noOutputs = result.OutputNames.Count == 0 && gridResult.Columns.Count > 0;
-
-            if (!noOutputs && !SameColumns(result))
-            {
-                gridResult.Rows.Clear();
-                gridResult.Columns.Clear();
-                gridResult.Columns.Add("Time", "Time");
-                gridResult.Columns.Add("Judge", "Judge");
-                foreach (string name in result.OutputNames)
-                {
-                    gridResult.Columns.Add(name, name);
-                }
-            }
-
-            object[] cells = new object[gridResult.Columns.Count];
-            cells[0] = DateTime.Now.ToString("HH:mm:ss.fff");
-            cells[1] = result.JudgeText;
-            for (int i = 0; i < result.OutputValues.Count && 2 + i < cells.Length; i++)
-            {
-                cells[2 + i] = result.OutputValues[i];
-            }
-
-            gridResult.Rows.Insert(0, cells);
-
-            // Judge 칸 글자색
-            Color judgeColor = Theme.NgText;
-            if (result.Ok) judgeColor = Theme.OkText;
-            gridResult.Rows[0].Cells[1].Style.ForeColor = judgeColor;
-
-            while (gridResult.Rows.Count > MaxGridRows)
-            {
-                gridResult.Rows.RemoveAt(gridResult.Rows.Count - 1);
-            }
-            gridResult.ClearSelection();
-        }
-
-        private bool SameColumns(InspectionResult result)
-        {
-            if (gridResult.Columns.Count != 2 + result.OutputNames.Count) return false;
-            for (int i = 0; i < result.OutputNames.Count; i++)
-            {
-                if (gridResult.Columns[2 + i].Name != result.OutputNames[i]) return false;
-            }
-            return true;
-        }
-
-        #endregion
-
-        #region Load Recipe
 
         private void btnModelLoad_Click(object sender, EventArgs e)
         {
             string name = RecipeSelectForm.Select(app.System.RecipePath, app.RecipeName);
             if (name == null) return;
 
+            Cursor = Cursors.WaitCursor;
             try
             {
                 app.LoadRecipe(name);
@@ -367,16 +394,18 @@ namespace VProSTD_MultiCAM
             {
                 app.WriteLog("레시피 불러오기 실패: " + ex.Message, LogKind.Ng);
             }
+            finally
+            {
+                Cursor = Cursors.Default;
+            }
         }
 
         #endregion
 
         #region Log
 
-        /// <summary>
-        /// Log 에 한 줄 추가 (시간과 함께, 맨 아래에)
-        /// </summary>
-        public void AddLog(string text, LogKind kind)
+        /// <summary>Log 에 한 줄 추가 (화면 스레드)</summary>
+        private void AddLog(string text, LogKind kind)
         {
             LogLine line = new LogLine();
             line.Text = "[" + DateTime.Now.ToString("HH:mm:ss.fff") + "] " + text;
@@ -384,12 +413,9 @@ namespace VProSTD_MultiCAM
 
             listLog.Items.Add(line);
             while (listLog.Items.Count > MaxLogLines) listLog.Items.RemoveAt(0);
-            listLog.TopIndex = listLog.Items.Count - 1;   // 마지막 줄이 보이게
+            listLog.TopIndex = listLog.Items.Count - 1;
         }
 
-        /// <summary>
-        /// Log 한 줄을 종류별 색으로 그린다 (listLog.DrawMode = OwnerDrawFixed).
-        /// </summary>
         private void listLog_DrawItem(object sender, DrawItemEventArgs e)
         {
             e.DrawBackground();
@@ -405,11 +431,6 @@ namespace VProSTD_MultiCAM
 
             TextRenderer.DrawText(e.Graphics, line.Text, e.Font, e.Bounds, color,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-        }
-
-        private void btnLogClear_Click(object sender, EventArgs e)
-        {
-            listLog.Items.Clear();
         }
 
         #endregion

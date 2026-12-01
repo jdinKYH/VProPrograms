@@ -128,24 +128,32 @@ namespace VProSTD_MultiCAM
         /// </summary>
         internal void Connect(CogFrameGrabbers frameGrabbers)
         {
+            Connect(frameGrabbers, Settings);
+        }
+
+        /// <summary>
+        /// openWith 설정으로 카메라를 연다 (CONNECT CAMERA 탭에서 고른, 아직 저장하지 않은 카메라). 저장은 SAVE CAMERA 때.
+        /// </summary>
+        internal void Connect(CogFrameGrabbers frameGrabbers, ChannelSettings openWith)
+        {
             WithLock(() =>
             {
                 CloseCamera();
-                Camera = OpenCamera(frameGrabbers);
+                Camera = OpenCamera(frameGrabbers, openWith);
             });
         }
 
         /// <summary>
         /// 카메라 종류에 맞는 입력을 만든다. (Euresys CameraLink 는 나중에 여기에 추가)
         /// </summary>
-        private ICameraSource OpenCamera(CogFrameGrabbers frameGrabbers)
+        private ICameraSource OpenCamera(CogFrameGrabbers frameGrabbers, ChannelSettings settings)
         {
-            string type = string.IsNullOrEmpty(Settings.Type) ? CameraTypes.CognexGigE : Settings.Type;
-            if (type == CameraTypes.Fake) return new FakeCameraSource(Index, Settings.Fake);
+            string type = string.IsNullOrEmpty(settings.Type) ? CameraTypes.CognexGigE : settings.Type;
+            if (type == CameraTypes.Fake) return new FakeCameraSource(Index, settings.Fake);
             if (type == CameraTypes.CognexGigE)
             {
                 if (frameGrabbers == null) throw new InvalidOperationException("카메라 검색 결과가 없습니다.");
-                return CognexCameraSource.Open(frameGrabbers, Settings);
+                return CognexCameraSource.Open(frameGrabbers, settings);
             }
             throw new NotSupportedException("지원하지 않는 카메라 종류입니다: " + type);
         }
@@ -275,6 +283,28 @@ namespace VProSTD_MultiCAM
                 JobRunner old = Job;
                 Job = job;
                 return old;
+            });
+        }
+
+        /// <summary>
+        /// 고른 이미지 / TRIGGER 이미지를 Job 입력에 넣는다 (검사는 하지 않음). RECIPE 탭 편집 화면에서 바로 실행해 볼 수 있게.
+        /// Job 이 없거나 InputImage 입력이 없으면 아무것도 하지 않는다. 돌려주는 값: 실패 내용 (성공·할 일 없음이면 null)
+        /// </summary>
+        public string SetJobInputImage(ICogImage image)
+        {
+            if (image == null) return null;
+            return WithLock(() =>
+            {
+                if (Job == null || !Job.ToolBlock.Inputs.Contains(JobRunner.InputImageName)) return null;
+                try
+                {
+                    Job.SetInputImage(image, Settings.PixelX, Settings.PixelY);
+                    return null;
+                }
+                catch (Exception ex)
+                {
+                    return ex.Message;
+                }
             });
         }
 

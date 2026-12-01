@@ -78,7 +78,34 @@
 - E CAM4 2번째 취득에서 멈춤, 제한 3000ms → 3.2초에 "CAM4 응답 없음" 정지, 이후 RUN ONCE·AUTO 거부, 종료 정리 2.2초(CAM4 건너뜀)
 - 채널 CSV 4개, 로그에 AUTO 시작/정지 이유
 
+## 2026-12-01 5단계: 화면 (4분할)
+
+- 옛 코드 지움: `VisionApp.cs`, 디자이너 페이지 4개, `SystemSettings.Camera/PixelX/PixelY`·`CameraSettings`, 옛 `JobRunner`·`ResultLogger`·`CameraSources` 메서드.
+  `Recipe.cs` 는 IMPORT 용 VProSTD 설정 읽기만 남김. `LogKind` → `Core/LogKind.cs`.
+- Core 추가: 결과 항목 종류(In/Out), `ConnectChannels(…, 고른 시리얼)`(저장 전 카메라로 연결), `CameraChannel.SetJobInputImage`,
+  `RecipeSettingsChanged`, 이미지 저장 "NG 만"(`OriginNgOnly`, `ResultNgOnly`).
+- 화면 (코드로 만듦): `Controls/Ui`(모양), `QuadPanel`(2x2, 확대 = 나머지 숨김), `CameraView`, `ChannelRunView`, `ChannelResultTable`(최근 값 / 이력),
+  `Pages/RunPage`, `CameraPage`, `RecipePage`, `SystemPage`. `MainForm`: CAM1~4 표시등(코드), 자동 연결은 작업 스레드(await), 검사·연결 중 탭 이동·종료 막음.
+- **발견·수정**: RECIPE 탭 편집 화면(CogToolBlockEditV2)이 CAM1 ToolBlock 에 붙어 있는 채로 RUN ONCE 가 작업 스레드에서 실행되면
+  편집 화면이 화면 스레드로 갱신을 넘기고 기다려 멈춤 (시험에서 10초 "응답 없음"). → 편집 화면은 RECIPE 탭이 보일 때만 연결 (README 운영 규칙 6).
+
+시험 (이 PC 에서 창을 띄우는 시험은 허용되지 않아, 창을 띄우지 않고 만들기만 시험. 시험 카메라만)
+- MainForm + 4 페이지 만들기, 레시피 불러오기 → 페이지 갱신, RUN 확대/4분할 배치, RUN ONCE(File Mode) → 결과 표(최근 값 5행, 이력 1행),
+  CONNECT CAMERA 갱신·확대, RECIPE 채널 선택, SYSTEM 채널 표 값 확인, 타이틀 표시등 - 모두 통과
+- 3·4단계 시험(RunTest) 다시 실행 - 모두 통과
+
+### 화면 확인 항목 (사용자, 이 PC 또는 장비 PC)
+
+처음 실행하면 실행 파일 옆에 system.xml 이 새로 생기고 저장된 카메라가 없으므로 카메라에 자동 연결하지 않는다 (SEARCH / CONNECT 를 누르기 전에는 카메라를 건드리지 않음).
+1. 창·타이틀: CAM1~4 표시등, 탭 4개, 글자 잘림
+2. RECIPE: NEW 로 레시피 만들기 → LOAD → CAM1~4 선택 시 편집 화면 바뀜 → IMPORT(VProSTD .vpp) → SAVE / SAVE AS
+3. CONNECT CAMERA: File Mode 켜고 칸마다 FOLDER → 첫 이미지 보임 / 칸 확대·복귀 / (장비 PC) SEARCH → 칸마다 카메라 고르기 → CONNECT → TRIGGER·LIVE·노출·SAVE, CONNECT ALL, TRIGGER ALL
+4. RUN: RUN ONCE(칸마다) → 판정·시간·카운트·결과 표 / AUTO RUN → STOP / 칸 확대 → 이력 표 / COUNT RESET / MODEL LOAD / Log 색
+5. SYSTEM: 채널 표 이름·사용 바꾸고 SAVE → 타이틀 표시등·칸 제목 바뀜
+6. 검사 중 탭 이동·EXIT 막힘, 종료 시 카메라 해제 로그
+
 ## 다음 세션 시작점
 
-- 시험 G 결과 확인 → 취득 400ms 원인 정리 (ThreadTest 다시 빌드함, G 버튼)
-- 5단계: 화면. LogKind 를 Core 로, QuadPanel(4분할·확대), CONNECT CAMERA·RUN·RECIPE·SYSTEM 탭을 MultiVisionApp/RunCoordinator 로 바꾸고 옛 코드(VisionApp, Recipe.cs, "[1단계 화면용]") 지우기
+- 화면 확인 결과 반영 (위 항목)
+- 시험 G 결과 확인 → 취득 400ms 원인 정리 (ThreadTest G 버튼)
+- 6단계: 장시간 시험(메모리), 장비 PC 카메라 4대 시험, 문서

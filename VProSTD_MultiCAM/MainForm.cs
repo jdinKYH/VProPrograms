@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.Threading.Tasks;
 using System.IO;
 using System.Windows.Forms;
 
@@ -9,17 +11,19 @@ namespace VProSTD_MultiCAM
     /// 메인 화면
     ///
     /// 화면 구성 (위에서 아래로)
-    ///   타이틀 바 : 로고 / Vision Inspection / Camera·PLC 표시등 / Recipe / 날짜·시간
+    ///   타이틀 바 : 로고 / Vision Inspection / CAM1~4·PLC 표시등 / Recipe / 날짜·시간
     ///   탭 버튼   : RUN / RECIPE / CONNECT CAMERA / SYSTEM ............ EXIT
     ///   페이지    : 선택한 탭의 화면 (Pages 폴더의 UserControl)
     ///   상태줄    : 마지막 메시지
     ///
-    /// 화면 배치는 MainForm.Designer.cs (Visual Studio 디자이너) 에서 고친다.
-    /// 검사·레시피·카메라 동작은 Core/VisionApp.cs 에 있다.
+    /// 화면 배치는 MainForm.Designer.cs (Visual Studio 디자이너) 에서 고친다. (CAM1~4 표시등과 탭 페이지는 코드로 만든다)
+    /// 레시피·카메라·채널은 Core/MultiVisionApp.cs, 검사 진행(AUTO RUN / RUN ONCE)은 Core/RunCoordinator.cs 에 있다.
     /// </summary>
     public partial class MainForm : Form
     {
-        private VisionApp app;
+        private MultiVisionApp app;
+        private RunCoordinator run;
+        private readonly StatusLamp[] cameraLamps = new StatusLamp[4];
 
         // 탭마다 화면(페이지)을 하나씩 만들어 두고, 탭을 누르면 그 화면만 보이게 한다.
         private RunPage runPage;
@@ -38,12 +42,16 @@ namespace VProSTD_MultiCAM
             timerClock.Start();
 
             // 프로그램 중심 객체 (system.xml 을 읽음)
-            app = new VisionApp();
+            app = new MultiVisionApp();
             app.Confirm = ConfirmMessage;
             app.Warn = WarnMessage;
-            app.LogAdded += (text, kind) => SetStatus(text);
+            run = new RunCoordinator(app);
+            app.LogAdded += (text, kind) => Ui.Post(this, () => SetStatus(text));   // 작업 스레드에서도 옴
             app.RecipeChanged += () => SetRecipeName(app.RecipeName);
-            app.CameraChanged += () => SetCameraLamp(app.IsCameraConnected);
+            app.ChannelChanged += index => Ui.Post(this, UpdateCameraLamps);
+            app.SystemChanged += UpdateCameraLamps;
+
+            CreateCameraLamps();
 
             CreatePages();
             ShowPage(runPage, btnTabRun);   // 처음에는 RUN 탭
@@ -56,22 +64,24 @@ namespace VProSTD_MultiCAM
         /// <summary>
         /// 화면이 뜬 뒤: 마지막으로 쓰던 레시피를 불러오고, 저장된 카메라에 자동으로 연결한다.
         /// (레시피를 먼저 불러와야 카메라 연결 때 레시피 노출이 적용된다)
+        /// 카메라 연결은 작업 스레드에서 해서 그동안 화면이 멈추지 않는다 (4대, 첫 연결은 몇 초 걸림).
         /// </summary>
-        private void MainForm_Shown(object sender, EventArgs e)
+        private async void MainForm_Shown(object sender, EventArgs e)
         {
-            app.WriteLog("SYSTEM: Vision Inspection 시작");
+            app.WriteLog("SYSTEM: Vision Inspection (4 CAM) 시작");
 
             Cursor = Cursors.WaitCursor;
             LoadLastRecipe();
-            ConnectSavedCamera();
             Cursor = Cursors.Default;
+
+            await ConnectSavedCamerasAsync();
         }
 
         private void LoadLastRecipe()
         {
             string last = app.System.LastRecipe;
             if (string.IsNullOrEmpty(last)) return;
-            if (!RecipeManager.GetNames(app.System.RecipePath).Contains(last)) return;
+            if (!MultiRecipeManager.GetNames(app.System.RecipePath).Contains(last)) return;
 
             try
             {
@@ -83,20 +93,35 @@ namespace VProSTD_MultiCAM
             }
         }
 
+        // 시작할 때 자동 연결 중 (종료 막기)
+        private bool connecting;
+
         /// <summary>
-        /// 저장된 카메라 자동 연결. 실패하면 작업자가 알 수 있게 창을 띄운다 (연결 설정은 엔지니어 담당).
+        /// 저장된 카메라 자동 연결. 실패한 채널을 모아 창 하나로 알린다 (연결 설정은 엔지니어 담당).
         /// </summary>
-        private void ConnectSavedCamera()
+        private async Task ConnectSavedCamerasAsync()
         {
+            connecting = true;
+            SetStatus("카메라 자동 연결 중...");
+            List<string> errors;
             try
             {
-                app.ConnectSavedCamera();
+                errors = await Task.Run(() => app.ConnectSavedCameras());
             }
             catch (Exception ex)
             {
-                app.WriteLog("CAMERA: 자동 연결 실패 - " + ex.Message, LogKind.Ng);
-                Cursor = Cursors.Default;
-                WarnMessage("카메라에 자동으로 연결하지 못했습니다.\n" + ex.Message + "\n\n" +
+                errors = new List<string>();
+                errors.Add(ex.Message);
+            }
+            finally
+            {
+                connecting = false;
+            }
+            UpdateCameraLamps();
+
+            if (errors.Count > 0)
+            {
+                WarnMessage("카메라에 자동으로 연결하지 못한 채널이 있습니다.\n\n" + string.Join("\n", errors.ToArray()) + "\n\n" +
                             "카메라 전원·케이블을 확인하고, 다른 프로그램(QuickBuild 등)이 카메라를 쓰고 있지 않은지 확인하세요.\n" +
                             "계속 안 되면 엔지니어에게 알리세요.");
             }
@@ -202,11 +227,38 @@ namespace VProSTD_MultiCAM
         }
 
         /// <summary>
-        /// 표시등 켜기/끄기
+        /// 타이틀 바 CAM1~4 표시등 (디자이너의 Camera 표시등 1개 대신 코드로 4개를 만든다)
         /// </summary>
-        public void SetCameraLamp(bool connected)
+        private void CreateCameraLamps()
         {
-            lampCamera.IsOn = connected;
+            lampCamera.Visible = false;
+            lampPlc.Top = 29;   // CAM 표시등 2줄 가운데
+            Point[] places = { new Point(810, 10), new Point(975, 10), new Point(810, 48), new Point(975, 48) };
+            for (int i = 0; i < 4; i++)
+            {
+                StatusLamp lamp = new StatusLamp();
+                lamp.Font = lampCamera.Font;
+                lamp.Bounds = new Rectangle(places[i], new Size(160, 32));
+                lamp.Text = "CAM" + (i + 1);
+                lamp.MouseDown += TitleBar_MouseDown;
+                panelTitle.Controls.Add(lamp);
+                cameraLamps[i] = lamp;
+            }
+            UpdateCameraLamps();
+        }
+
+        /// <summary>
+        /// 표시등: 연결되면 초록. 사용하지 않는 채널은 글자를 흐리게.
+        /// </summary>
+        private void UpdateCameraLamps()
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                CameraChannel channel = app.Channels[i];
+                cameraLamps[i].IsOn = channel.IsConnected;
+                cameraLamps[i].ForeColor = channel.Settings.Enabled ? Theme.Text : Theme.SubText;
+                cameraLamps[i].Text = channel.Settings.Enabled ? channel.Label : channel.Label + " -";
+            }
         }
 
         public void SetPlcLamp(bool connected)
@@ -233,9 +285,9 @@ namespace VProSTD_MultiCAM
             AddPage(cameraPage);
             AddPage(systemPage);
 
-            runPage.Init(app);
+            runPage.Init(app, run);
             recipePage.Init(app);
-            cameraPage.Init(app);
+            cameraPage.Init(app, run);
             systemPage.Init(app);
         }
 
@@ -252,9 +304,9 @@ namespace VProSTD_MultiCAM
         /// </summary>
         private void ShowPage(UserControl page, Button tabButton)
         {
-            if (app.IsAutoRunning && page != runPage)
+            if (runPage.IsBusy && page != runPage)
             {
-                SetStatus("AUTO RUN 중에는 다른 탭으로 이동할 수 없습니다. STOP 을 먼저 누르세요.");
+                SetStatus("검사(AUTO RUN / RUN ONCE) 중에는 다른 탭으로 이동할 수 없습니다. STOP 을 먼저 누르세요.");
                 return;
             }
 
@@ -428,10 +480,11 @@ namespace VProSTD_MultiCAM
         /// </summary>
         private void MainForm_FormClosing(object sender, FormClosingEventArgs e)
         {
-            if (app.IsAutoRunning)
+            if (runPage.IsBusy || connecting)
             {
                 e.Cancel = true;
-                SetStatus("AUTO RUN 중에는 종료할 수 없습니다. STOP 을 먼저 누르세요.");
+                SetStatus(connecting ? "카메라 자동 연결 중에는 종료할 수 없습니다. 잠시 후 다시 누르세요."
+                                     : "검사(AUTO RUN / RUN ONCE) 중에는 종료할 수 없습니다. STOP 을 먼저 누르세요.");
                 return;
             }
 
@@ -447,7 +500,7 @@ namespace VProSTD_MultiCAM
             cameraPage.StopLive();   // Live 취득을 먼저 멈춘 뒤 카메라를 정리한다
             app.WriteLog("SYSTEM: 종료");
 
-            // [안전] 레시피 정리 → 카메라 설정 정리 → 카메라 해제 (안에서 오류를 무시하며 끝까지 진행)
+            // [안전] 편집 화면 연결 끊기 → 채널 정리(응답 없는 채널은 건너뜀) → 카메라 해제 (안에서 오류를 무시하며 끝까지 진행)
             app.Shutdown();
         }
 

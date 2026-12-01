@@ -92,7 +92,6 @@
     <Compile Include="Core\ImageSources.cs" />
     <Compile Include="Core\CameraSources.cs" />
     <Compile Include="Core\ResultLogger.cs" />
-    <Compile Include="Core\VisionApp.cs" />
     <Compile Include="Core\EngineerPassword.cs" />
     <Compile Include="Core\MultiRecipe.cs" />
     <Compile Include="Core\CameraChannel.cs" />
@@ -100,6 +99,7 @@
     <Compile Include="Core\Triggers.cs" />
     <Compile Include="Core\RunCoordinator.cs" />
     <Compile Include="Core\FakeCameraSource.cs" />
+    <Compile Include="Core\LogKind.cs" />
     <Compile Include="Pages\PasswordForm.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -118,29 +118,28 @@
     <Compile Include="Controls\CountCard.cs">
       <SubType>Component</SubType>
     </Compile>
-    <Compile Include="Pages\RunPage.cs">
+    <Compile Include="Controls\Ui.cs" />
+    <Compile Include="Controls\QuadPanel.cs" />
+    <Compile Include="Controls\CameraView.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Include="Pages\RunPage.Designer.cs">
-      <DependentUpon>RunPage.cs</DependentUpon>
+    <Compile Include="Controls\ChannelRunView.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="Controls\ChannelResultTable.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Pages\RunPage.cs">
+      <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="Pages\RecipePage.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Include="Pages\RecipePage.Designer.cs">
-      <DependentUpon>RecipePage.cs</DependentUpon>
-    </Compile>
     <Compile Include="Pages\CameraPage.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Include="Pages\CameraPage.Designer.cs">
-      <DependentUpon>CameraPage.cs</DependentUpon>
-    </Compile>
     <Compile Include="Pages\SystemPage.cs">
       <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="Pages\SystemPage.Designer.cs">
-      <DependentUpon>SystemPage.cs</DependentUpon>
     </Compile>
   </ItemGroup>
   <ItemGroup>

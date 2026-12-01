@@ -5,10 +5,10 @@ using System.Collections.Generic;
 namespace VProSTD_MultiCAM
 {
     /// <summary>
-    /// 카메라 이미지 입력. VisionApp 은 카메라 종류와 상관없이 이것만 쓴다.
-    ///   지금 : CognexCameraSource (VisionPro 가 찾는 카메라, GigE)
+    /// 카메라 이미지 입력. CameraChannel 은 카메라 종류와 상관없이 이것만 쓴다.
+    ///   지금 : CognexCameraSource (VisionPro 가 찾는 카메라, GigE), FakeCameraSource (시험용)
     ///   나중 : Euresys CameraLink 에어리어 카메라 (Euresys SDK 로 취득 → CogImage8Grey 로 변환)
-    /// [안전] 카메라를 연(Open) 순간 카메라에 연결된다. 카메라 자체는 프로그램을 끝내야 해제된다 (VisionApp.ReleaseCameras).
+    /// [안전] 카메라를 연(Open) 순간 카메라에 연결된다. 카메라 자체는 프로그램을 끝내야 해제된다 (MultiVisionApp.ReleaseCameras).
     /// </summary>
     public interface ICameraSource : IDisposable
     {
@@ -87,19 +87,6 @@ namespace VProSTD_MultiCAM
                 cameras.Add(info);
             }
             return cameras;
-        }
-
-        /// <summary>
-        /// 카메라 열기: 시리얼로 찾고(비어 있으면 첫 번째), 영상 형식을 정해 AcqFifo 를 만든다.
-        /// </summary>
-        /// [1단계 화면용, 5단계에서 지움] 카메라 1대 방식
-        public static CognexCameraSource Open(CameraSettings settings)
-        {
-            CogFrameGrabbers frameGrabbers = new CogFrameGrabbers();
-            if (frameGrabbers.Count == 0) throw new InvalidOperationException("연결된 카메라가 없습니다.");
-
-            ICogFrameGrabber frameGrabber = FindBySerial(frameGrabbers, settings.Serial);
-            return OpenFifo(frameGrabber, settings.VideoFormat, settings.TimeoutMs, 0);
         }
 
         /// <summary>

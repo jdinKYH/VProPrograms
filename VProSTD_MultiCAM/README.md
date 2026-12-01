@@ -4,9 +4,8 @@ GigE 카메라 4대와 검사 Job(ToolBlock `.vpp`) 4개를 함께 쓰는 Vision
 VProSTD(카메라 1대)를 복사해서 만들었고, VProSTD 의 안전 규칙(바이트 확인 후 경고, 안전한 저장, 종료 시 카메라 해제)을 그대로 따른다.
 작업 기록과 시험 결과는 `WORKLOG.md` 참고.
 
-> **지금 상태: 4단계 완료** - 4카메라 Core(채널 설정, 폴더 레시피, CameraChannel, MultiVisionApp, 채널별 기록)와
-> 검사 진행(RunCoordinator: AUTO 동기 회차, 채널별 RUN ONCE, 연속 오류 정지, 응답 없음), 시험 카메라(FakeCameraSource)를 만들었다.
-> 화면은 아직 VProSTD 그대로(카메라 1대)이고, 새 Core 는 5단계에서 화면과 연결한다.
+> **지금 상태: 5단계 완료 (화면 확인 전)** - 4카메라 Core, 검사 진행(RunCoordinator), 시험 카메라, 4분할 화면을 만들었다.
+> 화면은 이 PC 에서 띄우지 않고 "만들기·배치·RUN ONCE·결과 표" 까지만 시험했다. 화면 확인은 WORKLOG 의 "화면 확인 항목" 으로 사용자가 한다.
 
 ```
 [채널 1~4]  카메라 n 취득 (AcqFifo, 코드로 연결)
@@ -39,6 +38,21 @@ RUN ONCE  : 채널마다 따로
 - 숨기거나 가린 Display 로도 결과 이미지(`CreateContentBitmap`)가 똑같이 만들어진다 → 확대는 나머지 칸을 숨기는 방식.
   1장(1920x1200) 약 33ms, 화면 스레드에서만 가능 → 결과 이미지 "NG 만 저장" 설정을 둔다.
 
+## 화면
+
+모든 탭이 4채널용이다. 탭 페이지는 칸이 4개라 디자이너 없이 코드로 만든다 (`MainForm` 의 타이틀 바·탭 버튼은 디자이너).
+
+| 탭 | 내용 |
+|---|---|
+| 타이틀 바 | CAM1~4 표시등 (연결 = 초록, 사용 안 함 = 흐림), PLC, Recipe, 시계 |
+| RUN | 4분할 칸: 판정(OK/NG/ERROR/OFF)·시간·카운트·**RUN ONCE**·확대. 아래 결과 표 4개 (최근 값: 항목/종류/값).<br>칸 제목줄 더블클릭 또는 ⤢ = 확대 → 그 채널 이력 표가 아래 전체 너비로. 오른쪽: AUTO RUN / STOP / COUNT RESET / MODEL LOAD, 채널별 카운트, Log 하나 |
+| RECIPE | CAM1~4 선택 → 그 채널 설정(사용 / 판정 툴 이름 / 화면 Record)과 ToolBlock 편집 화면 1개. 오른쪽: 레시피(폴더) 목록, LOAD / NEW / COPY / DELETE / SAVE / SAVE AS / IMPORT |
+| CONNECT CAMERA | 4분할 칸: 카메라 선택 / CONNECT / TRIGGER / LIVE / 노출 / SAVE, File Mode 면 IMAGE / FOLDER. 오른쪽: SEARCH / CONNECT ALL / TRIGGER ALL / File Mode |
+| SYSTEM | 경로 5개, 이미지 저장(BMP/JPG, 원본·결과 각각 "NG 만"), 자동 연결, 동시 검사, 연속 오류 정지, 응답 제한 시간, 채널 표(이름·사용·PixelX/Y·제한 ms·Packet) |
+
+- 결과 표의 Out 값이 True/False 면 초록/빨강으로 보인다. CogResultsAnalysisTool 에는 항목별 판정이 없으므로, 기준을 넘었는지 보려면 Job 에 Output 식(예: `WIDTH_OK`)을 만든다.
+- 검사(AUTO RUN / RUN ONCE) 중에는 탭 이동·종료가 막힌다. 응답 없음이 나면 프로그램을 다시 시작해야 한다.
+
 ## 운영 규칙 (VProSTD 와 같음 + 추가)
 
 1. 출처를 모르는 vpp 파일은 레시피에 넣지 않는다.
@@ -46,20 +60,22 @@ RUN ONCE  : 채널마다 따로
 3. 카메라는 이 프로그램을 종료해야 해제된다.
 4. **이 프로그램은 한 번에 하나만 실행된다** (두 번째 실행은 막음, `Program.cs` Mutex).
 5. 데이터 경로(레시피·로그·결과)는 VProSTD 와 따로 둔다 (레시피 구조가 다름).
+6. **[안전] RECIPE 탭 편집 화면은 그 탭이 보일 때만 ToolBlock 에 연결한다.** 연결된 채로 검사가 작업 스레드에서 같은 ToolBlock 을 실행하면
+   편집 화면이 화면 스레드를 기다려 멈출 수 있다 (5단계 시험에서 발견). 이 규칙을 바꾸지 말 것.
 
 ## VProSTD 와 같은 내용의 파일
 
-한쪽에서 버그를 고치면 다른 쪽도 맞춘다. (2단계부터 바뀌는 파일은 표시)
+한쪽에서 버그를 고치면 다른 쪽도 맞춘다.
 
 | 파일 | 상태 |
 |---|---|
-| `Core/VppFile.cs`, `Core/VppInspector.cs`, `Core/ResultsAnalysisReader.cs`, `Core/EngineerPassword.cs`, `Core/ImageSources.cs`, `Core/InspectionResult.cs` | 같음 |
-| `Controls/StatusLamp.cs`, `Controls/CountCard.cs`, `Theme.cs`, `Pages/PasswordForm.cs` | 같음 |
-| `Core/JobRunner.cs` | 채널 설정용 `Run`(PixelX/Y·판정 툴·화면 Record) 과 `GetScriptErrors` 추가 |
-| `Core/CameraSources.cs`, `Core/SystemSettings.cs`, `Core/ResultLogger.cs` | 2단계에서 4카메라용을 덧붙임 (옛 부분은 5단계에서 지움) |
-| `Core/Recipe.cs`, `Core/VisionApp.cs` | 1단계 화면용. 5단계에서 `MultiRecipe.cs`, `MultiVisionApp.cs` 로 바꾸고 지움 |
-| `Core/MultiRecipe.cs`, `Core/CameraChannel.cs`, `Core/MultiVisionApp.cs`, `Core/Triggers.cs`, `Core/RunCoordinator.cs`, `Core/FakeCameraSource.cs` | 새 파일 (MultiCAM 만) |
-| `Pages/*`, `MainForm.*` | 5단계부터 4분할로 다시 만듦 |
+| `Core/VppFile.cs`, `Core/VppInspector.cs`, `Core/EngineerPassword.cs`, `Core/ImageSources.cs` | 같음 |
+| `Controls/StatusLamp.cs`, `Controls/CountCard.cs`, `Theme.cs`, `Pages/PasswordForm.cs` | 같음 (CountCard 는 지금 쓰지 않음) |
+| `Core/ResultsAnalysisReader.cs`, `Core/InspectionResult.cs` | 같음 + 항목 종류(In/Out) 추가 |
+| `Core/JobRunner.cs` | 판정·Record 는 같음. PixelX/Y·판정 툴·화면 Record 를 인자로 받음, `GetScriptErrors` |
+| `Core/CameraSources.cs` | `CognexCameraSource` 는 같음 + 티켓 취득·Flush, 채널용 `Open` |
+| `Core/SystemSettings.cs`, `Core/ResultLogger.cs`, `Core/Recipe.cs`(IMPORT 용 읽기만), `Pages/RecipeSelectForm.cs`, `MainForm.*` | MultiCAM 용으로 바뀜 |
+| `Core/LogKind.cs`, `Core/MultiRecipe.cs`, `Core/CameraChannel.cs`, `Core/MultiVisionApp.cs`, `Core/Triggers.cs`, `Core/RunCoordinator.cs`, `Core/FakeCameraSource.cs`,<br>`Controls/Ui.cs`, `QuadPanel.cs`, `CameraView.cs`, `ChannelRunView.cs`, `ChannelResultTable.cs`, `Pages/RunPage.cs`, `CameraPage.cs`, `RecipePage.cs`, `SystemPage.cs` | MultiCAM 만 (VProSTD 의 VisionApp·디자이너 페이지는 지움) |
 
 ## 시험 카메라 (카메라 없이 시험)
 
@@ -90,5 +106,5 @@ RUN ONCE  : 채널마다 따로
 2. Core (완료): 채널 설정, 폴더 레시피·IMPORT, `CameraChannel`, JobRunner 수정, 로그 잠금·채널별 CSV
 3. `ICycleTrigger`(Software), `RunCoordinator`, Flush, 연속 오류 정지, 응답 제한 시간, Seq - 완료
 4. `FakeCameraSource` 로 동시 실행·오류·STOP·종료 시험 - 완료
-5. **4분할 화면(확대) → CONNECT CAMERA → RUN → RECIPE·SYSTEM** ← 다음
-6. 저장 정책, 장시간 시험, 문서, 장비 PC 시험
+5. 4분할 화면(확대) → CONNECT CAMERA → RUN → RECIPE·SYSTEM - 완료 (화면 확인은 사용자)
+6. **화면 확인 반영, 장시간 시험, 장비 PC 시험(카메라 4대), 문서** ← 다음

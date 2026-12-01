@@ -13,8 +13,7 @@ namespace VProSTD_MultiCAM
     /// </summary>
     public class SystemSettings
     {
-        public double PixelX = 1.0;          // mm/pixel (ToolBlock 에 PixelX 입력이 있으면 넣어 줌)
-        public double PixelY = 1.0;
+        // PixelX / PixelY (mm/pixel) 는 카메라마다 다르므로 채널 설정(ChannelSettings)에 있다.
 
         public string BasePath = "";
         public string SystemPath = "";
@@ -25,6 +24,8 @@ namespace VProSTD_MultiCAM
         public bool SaveAsJpg = false;       // false = BMP, true = JPG
         public bool OriginSave = true;       // 원본 이미지 저장
         public bool ResultSave = true;       // 검사 그래픽이 그려진 화면 저장
+        public bool OriginNgOnly = false;    // 원본 이미지는 NG(오류 포함)일 때만 저장
+        public bool ResultNgOnly = false;    // 결과 화면 이미지는 NG(오류 포함)일 때만 저장 (만드는 데 화면 스레드에서 1장 수십 ms 걸림)
 
         public string LastRecipe = "";       // 마지막으로 불러온 레시피 (다음 실행 때 자동으로 불러옴)
 
@@ -32,8 +33,6 @@ namespace VProSTD_MultiCAM
         // 둘 다 비우면 다음에 엔지니어 탭을 누를 때 새 비밀번호를 정한다 (비밀번호를 잊었을 때)
         public string EngineerPasswordSalt = "";
         public string EngineerPasswordHash = "";
-
-        public CameraSettings Camera = new CameraSettings();   // [1단계 화면용, 5단계에서 지움] 카메라 1대 설정
 
         // ----- 4카메라 (MultiCAM) -----
         public int Version = 1;                        // 설정 파일 형식 번호 (항목이 바뀌면 올림)
@@ -54,6 +53,18 @@ namespace VProSTD_MultiCAM
         /// </summary>
         [XmlIgnore]
         public string HomeFile;
+
+        /// <summary>원본 이미지를 저장할지 (ok: 이번 판정)</summary>
+        public bool ShouldSaveOrigin(bool ok)
+        {
+            return OriginSave && (!OriginNgOnly || !ok);
+        }
+
+        /// <summary>결과 화면 이미지를 저장할지 (저장하지 않으면 화면에서 그림을 만들 필요도 없음)</summary>
+        public bool ShouldSaveResult(bool ok)
+        {
+            return ResultSave && (!ResultNgOnly || !ok);
+        }
 
         /// <summary>
         /// 설정 파일 위치: 실행 파일 옆 system.xml
@@ -88,7 +99,6 @@ namespace VProSTD_MultiCAM
             }
 
             if (settings == null) settings = new SystemSettings();
-            if (settings.Camera == null) settings.Camera = new CameraSettings();
             settings.EnsureChannels();
             settings.FillEmptyPaths();
             return settings;
@@ -169,20 +179,6 @@ namespace VProSTD_MultiCAM
                 // 만들 수 없는 경로(없는 드라이브 등)는 사용할 때 오류로 알린다
             }
         }
-    }
-
-    /// <summary>
-    /// 카메라 연결 설정 (레시피와 무관, 장비마다 하나).
-    /// .vpp(CogAcqFifoTool) 를 쓰지 않고 이 값으로 코드에서 직접 카메라를 연다.
-    /// 노출은 제품마다 다르므로 여기 두지 않고 레시피 설정(RecipeSettings.ExposureMs)에 둔다.
-    /// </summary>
-    public class CameraSettings
-    {
-        public string Type = CameraTypes.CognexGigE;   // 카메라 종류 (나중에 Euresys CameraLink 추가)
-        public string Serial = "";                     // 카메라 시리얼. 비우면 첫 번째 카메라
-        public string VideoFormat = "";                // 비우면 카메라의 첫 번째 영상 형식
-        public int TimeoutMs = 2000;                   // 1장 취득 제한 시간
-        public bool AutoConnect = true;                // 프로그램 시작 때 저장된 카메라(Serial)에 자동 연결. 끄려면 system.xml 에서 false
     }
 
     /// <summary>

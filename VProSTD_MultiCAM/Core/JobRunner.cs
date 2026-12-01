@@ -13,7 +13,7 @@ namespace VProSTD_MultiCAM
     ///   입력 : InputImage (ICogImage)        ← 필수
     ///   판정 : CogResultsAnalysisTool 의 판정(Decision). Accept = OK, Error = ERROR, 나머지(Warning/Reject) = NG
     ///          CogResultsAnalysisTool 이 없으면 Outputs 의 Result (bool, true = OK) 로 판정 (예전 방식 레시피)
-    ///   입력 : PixelX, PixelY (double)       ← 있으면 SYSTEM 탭 값을 넣어 줌
+    ///   입력 : PixelX, PixelY (double)       ← 있으면 SYSTEM 탭의 그 채널 값을 넣어 줌
     /// </summary>
     public class JobRunner : IDisposable
     {
@@ -61,21 +61,6 @@ namespace VProSTD_MultiCAM
             input.Value = ConvertForInput(image, input.ValueType);
             SetInputIfExists("PixelX", pixelX);
             SetInputIfExists("PixelY", pixelY);
-        }
-
-        /// <summary>[1단계 화면용, 5단계에서 지움] 카메라 1대 방식</summary>
-        public void SetInputImage(ICogImage image, SystemSettings system)
-        {
-            SetInputImage(image, system.PixelX, system.PixelY);
-        }
-
-        /// <summary>
-        /// 검사 1회.
-        /// </summary>
-        /// <summary>[1단계 화면용, 5단계에서 지움] 카메라 1대 방식</summary>
-        public InspectionResult Run(ICogImage image, SystemSettings system, RecipeSettings recipe)
-        {
-            return Run(image, system.PixelX, system.PixelY, recipe.ResultsAnalysisToolName, null);
         }
 
         /// <summary>
@@ -132,7 +117,7 @@ namespace VProSTD_MultiCAM
             result.Record = SelectRecord(displayRecordName);
 
             // 5) 결과 표 값 (CogResultsAnalysisTool 의 Input / Output 항목)
-            ResultsAnalysisReader.ReadItems(analysis, result.OutputNames, result.OutputValues);
+            ResultsAnalysisReader.ReadItems(analysis, result.OutputNames, result.OutputValues, result.OutputKinds);
 
             // ERROR 이거나 앞의 툴이 실패했으면 값은 비운다: 실패한 툴의 출력에는 이전 검사 값이 남아 있어서 믿을 수 없다 (열 이름은 유지).
             // 판정 툴만 Reject 인 경우(측정값이 기준을 벗어남)는 값이 이번 검사 값이므로 그대로 보여 준다.

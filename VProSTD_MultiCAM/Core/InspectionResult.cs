@@ -20,6 +20,7 @@ namespace VProSTD_MultiCAM
         // CogResultsAnalysisTool 의 Input / Output 항목 이름과 값 (결과 표, CSV 용)
         public List<string> OutputNames = new List<string>();
         public List<string> OutputValues = new List<string>();
+        public List<string> OutputKinds = new List<string>();   // 항목 종류: "In" (측정값) / "Out" (최종 판단식). 결과 표(최근 값)용
 
         public string JudgeText
         {

@@ -15,7 +15,7 @@ namespace VProSTD_MultiCAM
 
         public static string Select(string recipePath, string currentName)
         {
-            using (RecipeSelectForm form = new RecipeSelectForm(recipePath, RecipeManager.GetNames(recipePath), currentName))
+            using (RecipeSelectForm form = new RecipeSelectForm(recipePath, MultiRecipeManager.GetNames(recipePath), currentName))
             {
                 if (form.ShowDialog() != DialogResult.OK) return null;
                 return form.listRecipe.SelectedItem as string;
@@ -63,11 +63,10 @@ namespace VProSTD_MultiCAM
                 lblEmpty.Text = "불러올 레시피가 없습니다.\n\n" +
                                 "Recipe Path:\n" + recipePath + "\n\n" +
                                 (Directory.Exists(recipePath) ? "" : "(이 폴더가 없습니다)\n\n") +
-                                "레시피는 Recipe Path 안의 ToolBlock .vpp 파일입니다.\n\n" +
-                                "  <Recipe Path>\\<레시피 이름>.vpp\n" +
-                                "  <Recipe Path>\\<레시피 이름>.recipe.xml (자동 생성)\n\n" +
-                                "카메라 설정(CogAcqFifoTool) .vpp 는 목록에 나오지 않습니다.\n\n" +
-                                "RECIPE 탭에서 새 레시피를 만들거나,\nToolBlock .vpp 를 Recipe Path 에 넣으세요.";
+                                "레시피는 Recipe Path 안의 폴더 하나입니다.\n\n" +
+                                "  <Recipe Path>\\<레시피 이름>\\CAM1~4.vpp\n" +
+                                "  <Recipe Path>\\<레시피 이름>\\recipe.xml\n\n" +
+                                "RECIPE 탭에서 NEW 로 만들고, VProSTD 레시피는\nIMPORT 로 채널에 가져오세요.";
                 Controls.Add(lblEmpty);
             }
 

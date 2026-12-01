@@ -51,6 +51,14 @@ namespace VProSTD_MultiCAM
         /// </summary>
         public static void ReadItems(CogResultsAnalysisTool tool, List<string> names, List<string> values)
         {
+            ReadItems(tool, names, values, null);
+        }
+
+        /// <summary>
+        /// 위와 같고, kinds 에 항목 종류("In" = Input 측정값 / "Out" = Output 최종 판단식)도 채운다 (MultiCAM 결과 표).
+        /// </summary>
+        public static void ReadItems(CogResultsAnalysisTool tool, List<string> names, List<string> values, List<string> kinds)
+        {
             if (tool == null) return;
 
             CogResultsAnalysisResult result = tool.Result;
@@ -64,6 +72,7 @@ namespace VProSTD_MultiCAM
                 string name = entry.Key.ToString();
                 names.Add(name);
                 values.Add(ReadValue(result, name));
+                if (kinds != null) kinds.Add(isInput ? "In" : "Out");
             }
         }
 

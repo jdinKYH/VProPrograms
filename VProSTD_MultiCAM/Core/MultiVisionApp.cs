@@ -39,6 +39,7 @@ namespace VProSTD_MultiCAM
         public event Action RecipeUnloading;               // 레시피를 닫기 직전 (편집 화면 연결을 먼저 끊기 위해)
         public event Action<int> ChannelChanged;           // 채널(1~4) 연결 상태 바뀜 (어느 스레드에서나)
         public event Action SystemChanged;                 // SYSTEM 탭 설정 저장
+        public event Action RecipeSettingsChanged;         // 레시피 채널 설정(사용 등)이 바뀜 (아직 저장 전)
 
         // 예/아니오 확인 창, 알림 창 (화면에서 MessageBox 로 연결해 준다)
         public Func<string, bool> Confirm = message => true;
@@ -281,6 +282,14 @@ namespace VProSTD_MultiCAM
         }
 
         /// <summary>
+        /// RECIPE 탭에서 채널 설정(사용 등)을 바꿨을 때 다른 화면에 알린다 (화면 스레드에서).
+        /// </summary>
+        public void NotifyRecipeSettingsChanged()
+        {
+            if (RecipeSettingsChanged != null) RecipeSettingsChanged();
+        }
+
+        /// <summary>
         /// 현재 레시피 닫기. [안전] 정리 순서: 편집 화면 연결 끊기(RecipeUnloading) → ToolBlock 정리
         /// </summary>
         public void UnloadRecipe()
@@ -412,6 +421,15 @@ namespace VProSTD_MultiCAM
         /// </summary>
         public List<string> ConnectChannels(IEnumerable<int> indices)
         {
+            return ConnectChannels(indices, null);
+        }
+
+        /// <summary>
+        /// 위와 같고, serials 에 채널 번호 → 시리얼이 있으면 저장된 시리얼 대신 그 카메라로 연결한다 (CONNECT CAMERA 탭에서 고른 카메라).
+        /// system.xml 에는 SAVE CAMERA 때 저장한다. 저장된 것과 다른 카메라면 영상 형식은 그 카메라의 첫 번째 것.
+        /// </summary>
+        public List<string> ConnectChannels(IEnumerable<int> indices, IDictionary<int, string> serials)
+        {
             List<string> errors = new List<string>();
             List<int> list = new List<int>(indices);
 
@@ -447,7 +465,8 @@ namespace VProSTD_MultiCAM
             foreach (int index in list)
             {
                 CameraChannel channel = Channel(index);
-                string serial = (channel.Settings.Serial ?? "").Trim().ToUpperInvariant();
+                ChannelSettings openWith = OpenSettings(channel, serials);
+                string serial = (openWith.Serial ?? "").Trim().ToUpperInvariant();
 
                 // 다시 연결하는 채널은 자기 시리얼을 목록에서 뺀다
                 if (channel.IsConnected) usedSerials.Remove(channel.Camera.Serial.ToUpperInvariant());
@@ -463,7 +482,7 @@ namespace VProSTD_MultiCAM
                 WriteLog(index, "CAMERA: 연결 중...");
                 try
                 {
-                    channel.Connect(frameGrabbers);
+                    channel.Connect(frameGrabbers, openWith);
                     usedSerials.Add(serial);
                     WriteLog(index, "CAMERA: 연결 - " + channel.Camera.CameraName + " / " + channel.Camera.VideoFormat);
                     ApplyExposure(channel);
@@ -476,6 +495,30 @@ namespace VProSTD_MultiCAM
                 RaiseChannelChanged(index);
             }
             return errors;
+        }
+
+        /// <summary>
+        /// 연결에 쓸 설정: 고른 시리얼이 저장된 것과 다르면 복사본에 시리얼을 바꿔 넣는다 (저장된 설정은 그대로).
+        /// </summary>
+        private static ChannelSettings OpenSettings(CameraChannel channel, IDictionary<int, string> serials)
+        {
+            string chosen;
+            if (serials == null || !serials.TryGetValue(channel.Index, out chosen) || string.IsNullOrWhiteSpace(chosen)) return channel.Settings;
+            if (string.Equals(chosen.Trim(), channel.Settings.Serial, StringComparison.OrdinalIgnoreCase)) return channel.Settings;
+
+            ChannelSettings copy = new ChannelSettings();
+            copy.Index = channel.Settings.Index;
+            copy.Name = channel.Settings.Name;
+            copy.Enabled = channel.Settings.Enabled;
+            copy.Type = channel.Settings.Type;
+            copy.Serial = chosen.Trim();
+            copy.VideoFormat = "";   // 다른 카메라: 그 카메라의 첫 번째 영상 형식
+            copy.TimeoutMs = channel.Settings.TimeoutMs;
+            copy.PixelX = channel.Settings.PixelX;
+            copy.PixelY = channel.Settings.PixelY;
+            copy.PacketSize = channel.Settings.PacketSize;
+            copy.Fake = channel.Settings.Fake;
+            return copy;
         }
 
         /// <summary>
