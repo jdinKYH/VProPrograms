@@ -17,6 +17,9 @@ namespace VProSTD_MultiCAM
         string VideoFormat { get; }
         bool IsConnected { get; }
 
+        /// <summary>취득 방식 (로그 표시용). 예: "카메라 소프트웨어 트리거", "Manual"</summary>
+        string AcquireMode { get; }
+
         /// <summary>노출 시간(ms). 바꿀 수 없는 카메라면 null.</summary>
         double? Exposure { get; set; }
 
@@ -57,13 +60,32 @@ namespace VProSTD_MultiCAM
     /// <summary>
     /// VisionPro 카메라 (CogFrameGrabbers 에 나오는 카메라).
     /// .vpp(CogAcqFifoTool) 를 불러오지 않고, CameraSettings 값으로 코드에서 직접 AcqFifo 를 만든다.
+    ///
+    /// 취득 방식 (0단계 시험 H, 2026-12-01):
+    ///   카메라 소프트웨어 트리거 (기본) : VisionPro 트리거 모델 Auto + 카메라 TriggerMode=On, TriggerSource=Software
+    ///                                    → 1장마다 TriggerSoftware 명령 → CompleteAcquire. 시험에서 Manual 보다 1장당 약 180ms 빠름
+    ///   Manual (카메라 설정 실패 시)    : StartAcquire / CompleteAcquire. 1장마다 촬영 시작·정지를 해서 느림
+    /// 나중에 PLC 하드웨어 트리거는 TriggerSource 만 Line 으로 바꾸면 같은 구조로 받는다.
+    /// [안전] 바꾼 카메라 설정은 Dispose 에서 원래 값으로 되돌린다 (VProSTD·QuickBuild 가 같은 카메라를 Manual 로 쓰기 때문).
     /// </summary>
     public class CognexCameraSource : ICameraSource
     {
         private ICogFrameGrabber _frameGrabber;
         private ICogAcqFifo _fifo;
 
+        // 카메라 소프트웨어 트리거 방식일 때
+        private ICogGigEAccess _access;
+        private bool _cameraTrigger;
+        private string _originalTriggerMode;
+        private string _originalTriggerSource;
+        private int _lastTicket;
+
         public string VideoFormat { get; private set; }
+
+        public string AcquireMode
+        {
+            get { return _cameraTrigger ? "카메라 소프트웨어 트리거" : "Manual"; }
+        }
 
         private CognexCameraSource(ICogFrameGrabber frameGrabber, ICogAcqFifo fifo, string videoFormat)
         {
@@ -133,7 +155,86 @@ namespace VProSTD_MultiCAM
                 throw;
             }
 
-            return new CognexCameraSource(frameGrabber, fifo, videoFormat);
+            CognexCameraSource source = new CognexCameraSource(frameGrabber, fifo, videoFormat);
+            source.TryUseCameraTrigger();
+            return source;
+        }
+
+        /// <summary>
+        /// 카메라 소프트웨어 트리거로 바꾼다. 안 되면 원래대로 되돌리고 Manual 로 쓴다 (예외를 던지지 않음).
+        /// 순서는 시험 H 와 같다: 트리거 모델 Auto → 카메라 TriggerMode=On, TriggerSource=Software.
+        /// </summary>
+        private void TryUseCameraTrigger()
+        {
+            if (_fifo.OwnedTriggerParams == null) return;
+
+            try
+            {
+                _access = _frameGrabber.OwnedGigEAccess;
+            }
+            catch
+            {
+                _access = null;
+            }
+            if (_access == null) return;
+
+            try
+            {
+                _originalTriggerMode = _access.GetFeature("TriggerMode");
+                _originalTriggerSource = _access.GetFeature("TriggerSource");
+
+                _fifo.OwnedTriggerParams.TriggerModel = CogAcqTriggerModelConstants.Auto;
+                _fifo.OwnedTriggerParams.TriggerEnabled = true;
+                _access.SetFeature("TriggerMode", "On");
+                _access.SetFeature("TriggerSource", "Software");
+                _fifo.Flush();
+                _cameraTrigger = true;
+            }
+            catch
+            {
+                RestoreCameraTrigger();
+            }
+        }
+
+        /// <summary>
+        /// 트리거 모델과 카메라 설정을 열 때의 값으로 되돌린다. [안전] 예외를 던지지 않는다.
+        /// </summary>
+        private void RestoreCameraTrigger()
+        {
+            _cameraTrigger = false;
+            if (_fifo == null) return;
+
+            try
+            {
+                if (_fifo.OwnedTriggerParams != null)
+                {
+                    _fifo.OwnedTriggerParams.TriggerModel = CogAcqTriggerModelConstants.Manual;
+                    _fifo.OwnedTriggerParams.TriggerEnabled = true;
+                }
+            }
+            catch
+            {
+            }
+
+            if (_access != null)
+            {
+                try
+                {
+                    if (!string.IsNullOrEmpty(_originalTriggerSource)) _access.SetFeature("TriggerSource", _originalTriggerSource);
+                }
+                catch
+                {
+                }
+                try
+                {
+                    _access.SetFeature("TriggerMode", string.IsNullOrEmpty(_originalTriggerMode) ? "Off" : _originalTriggerMode);
+                }
+                catch
+                {
+                }
+            }
+
+            Flush();
         }
 
         private static ICogFrameGrabber FindBySerial(CogFrameGrabbers frameGrabbers, string serial)
@@ -197,6 +298,7 @@ namespace VProSTD_MultiCAM
         public ICogImage Grab()
         {
             if (_fifo == null) throw new InvalidOperationException("카메라가 연결되어 있지 않습니다.");
+            if (_cameraTrigger) return CompleteGrab(StartGrab());
 
             try
             {
@@ -212,15 +314,37 @@ namespace VProSTD_MultiCAM
             }
         }
 
+        /// <summary>
+        /// 카메라 소프트웨어 트리거: 남은 이미지가 있으면 지우고 TriggerSoftware 명령을 보낸다. 티켓은 이 클래스가 매긴 번호.
+        /// Manual: StartAcquire 의 티켓.
+        /// </summary>
         public int StartGrab()
         {
             if (_fifo == null) throw new InvalidOperationException("카메라가 연결되어 있지 않습니다.");
-            return _fifo.StartAcquire();
+            if (!_cameraTrigger) return _fifo.StartAcquire();
+
+            // [안전] 이전에 늦게 온 이미지가 이번 이미지로 나오지 않게
+            if (ReadyCount() > 0) Flush();
+
+            _access.ExecuteCommand("TriggerSoftware");
+            _lastTicket++;
+            if (_lastTicket <= 0) _lastTicket = 1;
+            return _lastTicket;
+        }
+
+        private int ReadyCount()
+        {
+            int pending;
+            int ready;
+            bool busy;
+            _fifo.GetFifoState(out pending, out ready, out busy);
+            return ready;
         }
 
         public ICogImage CompleteGrab(int ticket)
         {
             if (_fifo == null) throw new InvalidOperationException("카메라가 연결되어 있지 않습니다.");
+            if (_cameraTrigger) return CompleteCameraTrigger(ticket);
 
             try
             {
@@ -234,6 +358,28 @@ namespace VProSTD_MultiCAM
             catch
             {
                 Flush();   // [안전] 완료하지 못한 요청이 다음 취득에 섞이지 않게
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// 카메라 소프트웨어 트리거 이미지 받기. 트리거를 1장씩 보내고 보내기 전에 남은 이미지를 지우므로 -1 (다음 이미지) 로 받는다.
+        /// </summary>
+        private ICogImage CompleteCameraTrigger(int ticket)
+        {
+            try
+            {
+                if (ticket != _lastTicket) throw new InvalidOperationException("마지막 요청이 아닙니다 (티켓 " + ticket + ", 마지막 " + _lastTicket + ")");
+
+                int actualTicket;
+                int triggerNumber;
+                ICogImage image = _fifo.CompleteAcquire(-1, out actualTicket, out triggerNumber);
+                if (image == null) throw new InvalidOperationException("이미지 취득 실패");
+                return image;
+            }
+            catch
+            {
+                Flush();   // [안전] 늦게 온 이미지가 다음 취득에 섞이지 않게
                 throw;
             }
         }
@@ -252,6 +398,8 @@ namespace VProSTD_MultiCAM
 
         public void Dispose()
         {
+            if (_cameraTrigger) RestoreCameraTrigger();
+            _access = null;
             VppFile.Release(_fifo);
             _fifo = null;
             _frameGrabber = null;

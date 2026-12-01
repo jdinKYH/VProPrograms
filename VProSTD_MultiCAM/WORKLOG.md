@@ -104,8 +104,18 @@
 5. SYSTEM: 채널 표 이름·사용 바꾸고 SAVE → 타이틀 표시등·칸 제목 바뀜
 6. 검사 중 탭 이동·EXIT 막힘, 종료 시 카메라 해제 로그
 
+## 2026-12-01 취득 방식 변경 (시험 G·H)
+
+- 시험 G: 노출·지연 단계는 원인 아님, 패킷 최대는 통신 실패 (Jumbo 꺼짐)
+- 시험 H 추가 (ThreadTest "H 트리거 방식 비교"): H1 FreeRun 201.5ms, H2 Auto + 카메라 소프트웨어 트리거 226.6ms, Manual 408.6ms
+- 원인: 시험 PC 의 카메라 랜 어댑터가 100Mbps (2.3MB 전송 ≈ 200ms) + Manual 은 1장마다 시작·정지
+- `CognexCameraSource`: 열 때 트리거 모델 Auto + 카메라 `TriggerMode=On`, `TriggerSource=Software` 로 바꿈 (실패하면 되돌리고 Manual).
+  `StartGrab` = 남은 이미지 있으면 Flush → `TriggerSoftware`, `CompleteGrab` = 마지막 티켓만 `CompleteAcquire(-1)`.
+  `Dispose` 에서 원래 카메라 설정·Manual 로 되돌림. `ICameraSource.AcquireMode` 추가 (연결 로그에 표시)
+- 3·4단계 시험(RunTest, 시험 카메라) 다시 실행 - 모두 통과. **실제 카메라로는 아직 확인 안 함**
+
 ## 다음 세션 시작점
 
 - 화면 확인 결과 반영 (위 항목)
-- 시험 G 결과 확인 → 취득 400ms 원인 정리 (ThreadTest G 버튼)
+- 실제 카메라로 취득 확인: CONNECT 로그에 "카메라 소프트웨어 트리거", TRIGGER·LIVE·RUN ONCE 시간, 끊은 뒤 VProSTD 로 같은 카메라 정상 취득
 - 6단계: 장시간 시험(메모리), 장비 PC 카메라 4대 시험, 문서

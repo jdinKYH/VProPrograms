@@ -37,6 +37,11 @@ RUN ONCE  : 채널마다 따로
   → 취득 실패·시간 초과·STOP·노출 변경 뒤에는 반드시 `Flush`.
 - 숨기거나 가린 Display 로도 결과 이미지(`CreateContentBitmap`)가 똑같이 만들어진다 → 확대는 나머지 칸을 숨기는 방식.
   1장(1920x1200) 약 33ms, 화면 스레드에서만 가능 → 결과 이미지 "NG 만 저장" 설정을 둔다.
+- 취득 방식 (시험 G·H): VisionPro Manual 트리거는 1장마다 촬영을 시작·정지해서 느리다 (408ms).
+  트리거 모델 Auto + 카메라 `TriggerMode=On`, `TriggerSource=Software` → `TriggerSoftware` 명령으로 찍으면 1장당 약 180ms 줄어든다 (227ms)
+  → **MultiCAM 은 카메라 소프트웨어 트리거로 취득**한다 (카메라 설정을 못 바꾸면 Manual). 바꾼 카메라 설정은 연결을 끊을 때 원래 값으로 되돌린다.
+  나중에 PLC 하드웨어 트리거는 `TriggerSource` 만 Line 으로 바꾸면 같은 구조다.
+- 시험 PC 의 카메라 랜 어댑터가 100Mbps 라 전송만 1장 약 200ms 였다. **장비는 카메라를 1Gbps 랜카드(가능하면 카메라마다 포트 1개)에 연결하고 Jumbo 프레임(9014)을 켠다.**
 
 ## 화면
 

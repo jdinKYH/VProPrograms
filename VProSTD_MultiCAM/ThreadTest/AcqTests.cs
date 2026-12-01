@@ -450,6 +450,140 @@ namespace ThreadTest
         }
 
         /// <summary>
+        /// 시험 H: 트리거 방식 비교. 시험 G 에서 Manual(소프트웨어) 트리거 + 카메라 TriggerMode=Off 로 1장 약 400ms.
+        ///   H1 FreeRun   : 카메라가 계속 찍고 CompleteAcquire(-1) 로 받음 → 1장 간격이 프레임 속도(약 25ms)면 전송·카메라는 정상
+        ///   H2 Auto + 카메라 TriggerMode=On, TriggerSource=Software → TriggerSoftware 명령 → CompleteAcquire(-1)
+        ///      (카메라를 트리거 대기로 켜 두고 명령만 보냄. 나중에 PLC 트리거는 TriggerSource 만 Line 으로 바꾸면 같은 구조)
+        /// [안전] 끝나면 VisionPro 트리거 모델과 카메라 TriggerMode / TriggerSource 를 원래 값으로 되돌리고 Flush 한다.
+        /// </summary>
+        public static void TriggerModeTest(ICogAcqFifo fifo)
+        {
+            TestLog.Write("  " + ThreadText());
+            ICogAcqTrigger trigger = fifo.OwnedTriggerParams;
+            if (trigger == null)
+            {
+                TestLog.Write("  트리거 설정이 없는 카메라입니다.");
+                return;
+            }
+
+            ICogGigEAccess access = null;
+            try { access = fifo.FrameGrabber.OwnedGigEAccess; } catch { }
+
+            CogAcqTriggerModelConstants originalModel = trigger.TriggerModel;
+            string originalMode = ReadFeature(access, "TriggerMode");
+            string originalSource = ReadFeature(access, "TriggerSource");
+            TestLog.Write("  처음: VisionPro " + originalModel + ", 카메라 TriggerMode=" + originalMode + ", TriggerSource=" + originalSource);
+
+            // ----- H1 FreeRun -----
+            try
+            {
+                trigger.TriggerModel = CogAcqTriggerModelConstants.FreeRun;
+                fifo.Flush();
+                TestLog.Write("  H1 FreeRun: 카메라 TriggerMode=" + ReadFeature(access, "TriggerMode"));
+                TestLog.Write("  H1 FreeRun (CompleteAcquire -1, 10장): " + TimeComplete(fifo, null, 10));
+            }
+            catch (Exception ex)
+            {
+                TestLog.Write("  H1 실패: " + ex.Message);
+            }
+            finally
+            {
+                RestoreQuietly(() => trigger.TriggerModel = originalModel, "트리거 모델");
+                RestoreQuietly(() => fifo.Flush(), "Flush");
+            }
+
+            // ----- H2 Auto + 카메라 소프트웨어 트리거 -----
+            if (access == null)
+            {
+                TestLog.Write("  H2 건너뜀: 카메라 GigEAccess 없음");
+            }
+            else
+            {
+                try
+                {
+                    trigger.TriggerModel = CogAcqTriggerModelConstants.Auto;
+                    TestLog.Write("  H2 Auto 로 바꾼 뒤 카메라: TriggerMode=" + ReadFeature(access, "TriggerMode") + ", TriggerSource=" + ReadFeature(access, "TriggerSource"));
+                    WriteFeature(access, "TriggerMode", "On");
+                    WriteFeature(access, "TriggerSource", "Software");
+                    fifo.Flush();
+                    TestLog.Write("  H2 설정 뒤 카메라: TriggerMode=" + ReadFeature(access, "TriggerMode") + ", TriggerSource=" + ReadFeature(access, "TriggerSource"));
+                    TestLog.Write("  H2 TriggerSoftware → CompleteAcquire (10장): " + TimeComplete(fifo, access, 10));
+                }
+                catch (Exception ex)
+                {
+                    TestLog.Write("  H2 실패: " + ex.Message);
+                }
+                finally
+                {
+                    RestoreQuietly(() => trigger.TriggerModel = originalModel, "트리거 모델");
+                    if (originalSource != null) RestoreQuietly(() => access.SetFeature("TriggerSource", originalSource), "카메라 TriggerSource");
+                    if (originalMode != null) RestoreQuietly(() => access.SetFeature("TriggerMode", originalMode), "카메라 TriggerMode");
+                    RestoreQuietly(() => fifo.Flush(), "Flush");
+                }
+            }
+
+            TestLog.Write("  되돌린 뒤: VisionPro " + trigger.TriggerModel + ", 카메라 TriggerMode=" + ReadFeature(access, "TriggerMode") +
+                          ", TriggerSource=" + ReadFeature(access, "TriggerSource"));
+            TestLog.Write("  되돌린 뒤 Acquire: " + TimeAcquire(fifo, 3));
+        }
+
+        /// <summary>
+        /// CompleteAcquire(-1) 로 count 장 받는 시간. access 가 있으면 매번 TriggerSoftware 명령을 먼저 보낸다. 첫 1장은 버림.
+        /// </summary>
+        private static string TimeComplete(ICogAcqFifo fifo, ICogGigEAccess access, int count)
+        {
+            List<AcqSample> samples = new List<AcqSample>();
+            Stopwatch clock = Stopwatch.StartNew();
+            for (int i = 0; i <= count; i++)
+            {
+                AcqSample sample = new AcqSample();
+                sample.ThreadId = Thread.CurrentThread.ManagedThreadId;
+                sample.StartMs = clock.Elapsed.TotalMilliseconds;
+                try
+                {
+                    if (access != null) access.ExecuteCommand("TriggerSoftware");
+                    int ticket;
+                    int triggerNumber;
+                    ICogImage image = fifo.CompleteAcquire(-1, out ticket, out triggerNumber);
+                    sample.Ok = image != null;
+                    if (image == null) sample.Error = "이미지 없음";
+                }
+                catch (Exception ex)
+                {
+                    sample.Error = ex.Message;
+                }
+                sample.EndMs = clock.Elapsed.TotalMilliseconds;
+                if (i > 0) samples.Add(sample);   // 첫 장은 버림
+            }
+            return Stats(samples);
+        }
+
+        private static string ReadFeature(ICogGigEAccess access, string name)
+        {
+            if (access == null) return null;
+            try
+            {
+                return access.GetFeature(name);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static void WriteFeature(ICogGigEAccess access, string name, string value)
+        {
+            try
+            {
+                access.SetFeature(name, value);
+            }
+            catch (Exception ex)
+            {
+                TestLog.Write("  카메라 " + name + "=" + value + " 설정 실패: " + ex.Message);
+            }
+        }
+
+        /// <summary>
         /// 취득 count 회 (첫 1회는 설정 바뀐 뒤라 버림) 시간
         /// </summary>
         private static string TimeAcquire(ICogAcqFifo fifo, int count)

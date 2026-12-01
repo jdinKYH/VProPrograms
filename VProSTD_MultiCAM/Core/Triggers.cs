@@ -40,6 +40,7 @@ namespace VProSTD_MultiCAM
 
     /// <summary>
     /// 소프트웨어 트리거: 4채널에 취득 요청(StartGrab)을 먼저 모두 보내 노출 시점을 거의 같게 하고, 그다음 티켓으로 하나씩 받는다.
+    /// Cognex 카메라의 StartGrab 은 카메라에 TriggerSoftware 명령을 보낸다 (CognexCameraSource 설명 참고, 실패 시 Manual).
     /// (완료를 차례로 받아도 촬영은 이미 같이 시작했으므로 걸리는 시간은 가장 느린 카메라 정도)
     /// 정지한 제품용. 명령을 차례로 보내므로 카메라 사이에 수 ms 차이가 있다.
     /// </summary>

@@ -484,7 +484,7 @@ namespace VProSTD_MultiCAM
                 {
                     channel.Connect(frameGrabbers, openWith);
                     usedSerials.Add(serial);
-                    WriteLog(index, "CAMERA: 연결 - " + channel.Camera.CameraName + " / " + channel.Camera.VideoFormat);
+                    WriteLog(index, "CAMERA: 연결 - " + channel.Camera.CameraName + " / " + channel.Camera.VideoFormat + " / " + channel.Camera.AcquireMode);
                     ApplyExposure(channel);
                 }
                 catch (Exception ex)

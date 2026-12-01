@@ -54,6 +54,11 @@ namespace VProSTD_MultiCAM
             get { return _connected; }
         }
 
+        public string AcquireMode
+        {
+            get { return "시험 카메라"; }
+        }
+
         public double? Exposure
         {
             get { return _exposure; }

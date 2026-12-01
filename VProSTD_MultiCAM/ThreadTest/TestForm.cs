@@ -49,7 +49,7 @@ namespace ThreadTest
         // 화면
         private ComboBox cboCamera;
         private Button btnSearch, btnConnect, btnRelease;
-        private Button btnA, btnB, btnC, btnDMta, btnDSta, btnE, btnF, btnG, btnAll, btnSummary;
+        private Button btnA, btnB, btnC, btnDMta, btnDSta, btnE, btnF, btnG, btnH, btnAll, btnSummary;
         private TextBox txtLog;
         private Panel panelDisplay;
         private CogRecordDisplay display;
@@ -108,8 +108,9 @@ namespace ThreadTest
             btnSummary = MakeButton("요약", (s, e) => WriteSummary(), false);
 
             btnG = MakeButton("G 카메라 설정 확인", (s, e) => RunGuarded(TestGAsync), true);
+            btnH = MakeButton("H 트리거 방식 비교", (s, e) => RunGuarded(TestHAsync), true);
 
-            top.Controls.AddRange(new Control[] { cboCamera, btnSearch, btnConnect, btnRelease, btnA, btnB, btnC, btnDMta, btnDSta, btnE, btnF, btnAll, btnG, btnSummary });
+            top.Controls.AddRange(new Control[] { cboCamera, btnSearch, btnConnect, btnRelease, btnA, btnB, btnC, btnDMta, btnDSta, btnE, btnF, btnAll, btnG, btnH, btnSummary });
 
             txtLog = new TextBox();
             txtLog.Multiline = true;
@@ -447,6 +448,17 @@ namespace ThreadTest
             TestLog.Write("=== 시험 G: 카메라 설정 확인 (바꾼 값은 끝나면 되돌림) ===");
             await Task.Run(() => AcqTests.CameraSettingsTest(fifo));
             _summary.Add("G 카메라 설정: 위 기록의 G2(기준)와 G3~G6 시간 비교");
+        }
+
+        /// <summary>
+        /// 시험 H: 트리거 방식 비교 (전체 시험에는 넣지 않음. 트리거 설정을 잠깐 바꿨다가 되돌림)
+        /// </summary>
+        private async Task TestHAsync()
+        {
+            ICogAcqFifo fifo = RequireUiFifo();
+            TestLog.Write("=== 시험 H: 트리거 방식 비교 (바꾼 값은 끝나면 되돌림) ===");
+            await Task.Run(() => AcqTests.TriggerModeTest(fifo));
+            _summary.Add("H 트리거 방식: 위 기록의 H1(FreeRun)·H2(카메라 소프트웨어 트리거) 시간을 시험 G 의 G2(약 400ms)와 비교");
         }
 
         #endregion
